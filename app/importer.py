@@ -65,13 +65,48 @@ def table(text: str) -> list[list[str]]:
         raise Problem("Kutup can't find a table in that file. It has to be a CSV (comma-separated) file from your bank.")
     if len(best) > MAX_ROWS + 1:
         raise Problem(f"that's more than {MAX_ROWS:,} rows. Split it by year, please.")
+    # month names become normal dates here so nothing after this has to know about them. if more rows have a date in
+    # numbers then those are the real ones and we dont touch anything
+    words, numbers = [[_in_words(c) for c in r] for r in best], [any(DATE.match(c) for c in r) for r in best]
+    if sum(any(w) and not n for w, n in zip(words, numbers)) > sum(numbers):
+        best = [[w or c for w, c in zip(ws, r)] for ws, r in zip(words, best)]
     first = next((i for i, r in enumerate(best) if any(DATE.match(c) for c in r)), 0)
     best = best[max(0, first - 1):]  # the line above the first date has the names; what's above that is decoration
     n = max(map(len, best))
     return [r + [""] * (n - len(r)) for r in best]
 
 
-DATE = re.compile(r"^\s*(\d{1,4})[./\- ](\d{1,2})[./\- ](\d{2,4})(?:[ T].*)?$")
+DATE = re.compile(r"^\s*(\d{1,4})[./\- ](\d{1,2})[./\- ](\d{2,4})(?:[ T].*|-\d{1,2}:\d.*)?$")
+MONTHS = {name: n for n, names in enumerate((  # same languages as WORDS, long and short
+    "january jan gennaio gen januar janner ocak oca janvier janv enero ene",
+    "february feb febbraio februar subat sub fevrier fevr fev febrero",
+    "march mar marzo marz maerz mart mars",
+    "april apr aprile nisan nis avril avr abril abr",
+    "may maggio mag mai mayis mayo",
+    "june jun giugno giu juni haziran haz juin junio",
+    "july jul luglio lug juli temmuz tem juillet juil julio",
+    "august aug agosto ago agustos agu aout",
+    "september sep sept settembre set eylul eyl septembre septiembre",
+    "october oct ottobre ott oktober okt ekim eki octobre octubre",
+    "november nov novembre kasim kas noviembre",
+    "december dec dicembre dic dezember dez aralik ara decembre diciembre"), 1) for name in names.split()}
+_CLOCK = r"(?:,?[\sT\-]+\d{1,2}:\d\d.*)?"
+DAY_MONTH = re.compile(r"(\d{1,2})[\s./\-]*(?:de )?([a-z]+)[\s.,/\-]*(?:de )?(\d{4}|\d\d)" + _CLOCK)  # 1 aralik 2026, 01-dec-26
+MONTH_DAY = re.compile(r"([a-z]+)[\s.]*(\d{1,2})(?:,\s*|\s+)(\d{4})" + _CLOCK)  # dec 1, 2026
+
+
+def _in_words(cell: str) -> str | None:
+    """1 Aralık 2026 -> 2026-12-01. only if the whole cell is a date, so a description that starts with one stays as it is"""
+    if len(cell) > 40 or not re.search(r"\d", cell):
+        return None
+    text = _plain(cell)
+    if m := DAY_MONTH.fullmatch(text):
+        day, month, year = m.groups()
+    elif m := MONTH_DAY.fullmatch(text):
+        month, day, year = m.groups()
+    else:
+        return None
+    return f"{int(year) + 2000 * (len(year) == 2)}-{MONTHS[month]:02d}-{int(day):02d}" if month in MONTHS else None
 
 
 def order_of(cells: list[str]) -> str:
@@ -85,6 +120,8 @@ def day_of(cell: str, order: str) -> date | None:
     m = DATE.match(cell) or (re.match(r"^(\d{4})(\d\d)(\d\d)$", cell) if order == "ymd" else None)
     if not m:
         return None
+    if len(m[1]) == 4:
+        order = "ymd"  # starts with the year, cant be anything else
     a, b, c = map(int, m.groups())
     y, mo, d = {"ymd": (a, b, c), "mdy": (c, a, b), "dmy": (c, b, a)}[order]
     try:

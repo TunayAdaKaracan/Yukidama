@@ -198,6 +198,29 @@ def test_a_file_with_only_whole_thousands(me):
     assert [r["amount"] for r in importer.rows_of(data, importer.guess(data), 2)] == [-2_500_000, 4_500_000]
 
 
+def read(text, **corrected):
+    data = importer.table(text)
+    return [(r["day"].isoformat() if r["day"] else None, r["amount"], r["bad"]) for r in importer.rows_of(data, {**importer.guess(data), **corrected}, 2)]
+
+
+@pytest.mark.parametrize("one, two", [
+    ("1 Aralık 2026", "13 Şubat 2026"), ("01-ARA-2026", "13-ŞUB-26"), ("1 Aralık 2026 14:22", "13 Şubat 2026 09:05:10"), ("01/12/2026-14:22:10", "13/02/2026-09:05:10"),
+    ("Dec 1, 2026", "February 13, 2026"), ("1 dicembre 2026", "13 feb 2026"), ("1. Dezember 2026", "13. Februar 2026"), ("1 déc. 2026", "13 févr. 2026"),
+    ("1 de diciembre de 2026", "13 de febrero de 2026")])
+def test_dates_with_month_names_and_times(one, two):
+    file = f"Tarih;Açıklama;Tutar\n{one};MİGROS;-50,00\n{two};MAAŞ;10,00\n"
+    want = [("2026-12-01", -5000, ""), ("2026-02-13", 1000, "")]
+    assert read(file) == want
+    assert read(file, order="dmy") == want  # picking day first by hand works too
+
+
+def test_month_names_dont_get_in_the_way():
+    # numbers are the dates here, the month names are just text
+    assert read("Dönem;1 Aralık 2026;;\nTarih;Açıklama;Tutar;Bakiye\n03.12.2026;1 Aralık 2026;-50,00;5,00\n04.12.2026;2 Aralık 2026;-20,00;5,00\n") == [
+        ("2026-12-03", -5000, ""), ("2026-12-04", -2000, "")]
+    assert read("Tarih;Açıklama;Tutar\n1 Aralık 2026;5 MART 2026 KİRA;-50,00\n31 Şubat 2026;OCAK;-20,00\n") == [("2026-12-01", -5000, ""), (None, -2000, "no date")]
+
+
 def bring(me, raw, picked=None, acc=None):
     id_ = importer.start(me, acc or me.bank, "bank.csv", raw if isinstance(raw, bytes) else raw.encode())
     b, data, m = importer.draft(me, id_)
