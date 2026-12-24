@@ -10,7 +10,7 @@ from app.db import tx
 from .conftest import account, app_client, new_user, spend, with_bank
 
 READ = {"overview", "accounts", "categories", "transactions", "payments", "budgets", "goals", "forecast", "can_i_afford", "spending_report"}
-WRITE = {"delete_transactions", "restore_transactions", "delete", "change_transaction", "mark_payment", "set_budget", "put_in_goal"}
+WRITE = {"import_transactions", "undo_import", "delete_transactions", "restore_transactions", "delete", "change_transaction", "mark_payment", "set_budget", "put_in_goal"}
 
 
 @pytest.fixture(autouse=True)
@@ -146,6 +146,7 @@ def test_nobody_reaches_someone_elses_money(me, conn):
     g = goals.save(other, {"name": "zebragoal", "target": "300", "account_id": other.bank})
     bill = schedules.create(other, {"kind": "bill", "name": "zebrabill", "amount": "10", "account_id": other.bank, "next_date": "2026-03-20", "every_n": "1", "unit": "month"})
     o = other.value("SELECT min(id) FROM occurrence WHERE user_id = :me AND schedule_id = :s", {"s": bill})
+    theirs = ok(key_of(other), "import_transactions", account="zebrabank", rows=[{"date": "2026-03-01", "amount": -5, "text": "zebrarow"}], file_name="zebrafile")["import_id"]
     before = conn.execute("SELECT count(*), sum(amount) FROM tx").fetchone()[:]
     k = key_of(me)
     for tool in READ:
@@ -153,9 +154,10 @@ def test_nobody_reaches_someone_elses_money(me, conn):
     said = [no(k, "change_transaction", id=t, name="mine now"), no(k, "mark_payment", id=o, status="paid"), no(k, "put_in_goal", goal=str(g), amount=5),
             no(k, "put_in_goal", goal="zebragoal", amount=5), no(k, "add_transaction", amount=5, account="zebrabank"), no(k, "add_transaction", amount=5, account=str(secret)),
             no(k, "transactions", account="zebrabank"), no(k, "transactions", category="zebracat"), no(k, "set_budget", amount=5, category="zebracat"),
+            no(k, "undo_import", import_id=theirs), no(k, "import_transactions", account="zebrabank", rows=[{"date": "2026-03-01", "amount": -5, "text": "x"}]),
             no(k, "delete_transactions", ids=[t]), no(k, "restore_transactions", ids=[t]), *[no(k, "delete", kind=x, name=n) for x, n in
             (("goal", "zebragoal"), ("goal", str(g)), ("category", "zebracat"), ("category", str(cat)), ("budget", "zebracat"), ("repeating", str(bill)))]]
-    assert not any("zebrashop" in x or "zebrabill" in x for x in said)
+    assert not any("zebrashop" in x or "zebrabill" in x or "zebrafile" in x for x in said)
     typed = no(k, "delete", kind="repeating", name="zebrabill")
     assert typed.count("zebra") == 1 and typed.endswith("There is: none yet.")  # only what was typed comes back
     assert conn.execute("SELECT count(*), sum(amount) FROM tx").fetchone()[:] == before
@@ -360,6 +362,88 @@ def test_two_bills_with_the_same_name(me):
     assert [p["amount"] for p in ok(k, "payments")["payments"]] == [20]
 
 
+# ---------------------------------------------------------------- a bank file the AI read
+def row(day, amount, text, **more):
+    return {"date": f"2026-03-{day:02d}", "amount": amount, "text": text, **more}
+
+
+def test_importing_a_file(me):
+    food, _ = category(me, "food"), category(me, "pay", "income")
+    category(me, "coffee", parent=food)
+    k = key_of(me)
+    rows = [row(2, -12.5, "POS 4411 SOK MARKET", name="Şok Market", category="food"), row(3, -4, "STARBUCKS 12", category="food > coffee", note="with cream"),
+            row(5, "1250.75", "ACME PAYROLL", category="pay"), row(6, -1250, "SOMETHING ODD")]
+    seen = ok(k, "import_transactions", account="bank", rows=rows, only_check=True)
+    assert seen["would_add"] == 4 and "import_id" not in seen and me.value("SELECT count(*) FROM tx WHERE user_id = :me") == 0
+    got = ok(k, "import_transactions", account="bank", rows=rows, file_name="march.pdf")
+    assert got["added"] == 4 and got["without_category"] == ["SOMETHING ODD"] and got["already_there"] == got["looks_like"] == []
+    assert wallets.balance(me, me.bank) == 100000 - 1250 - 400 + 125075 - 125000
+    have = {t["name"]: t for t in ok(k, "transactions")["transactions"]}
+    assert have["Şok Market"]["parts"][0]["category"] == "food" and "SOK MARKET" in have["Şok Market"]["note"]  # what the bank wrote stays findable
+    assert have["STARBUCKS 12"]["parts"][0]["category"] == "coffee" and have["STARBUCKS 12"]["note"] == "with cream"
+    assert (have["ACME PAYROLL"]["kind"], have["ACME PAYROLL"]["amount"]) == ("income", 1250.75)
+    # the same file again, with other names this time
+    again = ok(k, "import_transactions", account="bank", rows=[{**r, "name": "other"} for r in rows])
+    assert again["added"] == 0 and len(again["already_there"]) == 4 and "import_id" not in again
+    assert ok(k, "undo_import", import_id=got["import_id"])["moved_to_trash"] == 4 and wallets.balance(me, me.bank) == 100000
+    assert "march.pdf" in no(k, "undo_import", import_id=999999)  # says which ones there are
+    assert ok(k, "import_transactions", account="bank", rows=rows)["added"] == 4  # undone, so it may come in again
+
+
+def test_importing_what_was_written_down_by_hand(me):
+    t = spend(me, "9.90", day="2026-03-09", payee="cinema")
+    k = key_of(me)
+    rows = [row(10, -9.9, "CINEMAXX 33"), row(10, -3, "KIOSK"), row(10, -3, "KIOSK")]  # two times the same thing in one file is two purchases
+    got = ok(k, "import_transactions", account="bank", rows=rows)
+    assert got["added"] == 2 and [(x["row"], x["like"]["id"]) for x in got["looks_like"]] == [(1, t)]
+    assert ok(k, "import_transactions", account="bank", rows=[{**rows[0], "add_anyway": True}])["added"] == 1
+
+
+def test_importing_a_file_ticks_bills(me):
+    schedules.create(me, {"kind": "bill", "name": "rent", "amount": "400", "account_id": me.bank, "next_date": "2026-03-20", "every_n": "1", "unit": "month"})
+    k = key_of(me)
+    got = ok(k, "import_transactions", account="bank", rows=[row(19, -400, "TRANSFER LANDLORD")])
+    assert got["paid_off"] == ["rent"] and ok(k, "payments")["payments"][0]["status"] == "paid"
+
+
+def test_importing_both_sides_of_a_move(me):
+    account(me, "wallet", "cash", "50")
+    k = key_of(me)
+    got = ok(k, "import_transactions", account="bank", rows=[row(4, -20, "ATM", other_account="wallet"), row(4, -20, "ATM", other_account="wallet")])
+    assert got["added"] == 2 and [t["kind"] for t in ok(k, "transactions")["transactions"]] == ["transfer"] * 2
+    # now the other account's file, it has the same two moves and one more
+    got = ok(k, "import_transactions", account="wallet", rows=[row(5, 20, "FROM BANK", other_account="bank") for _ in range(3)])
+    assert got["added"] == 1 and len(got["looks_like"]) == 2
+    assert wallets.balance(me, me.bank) == 100000 - 6000
+    assert "same account" in no(k, "import_transactions", account="bank", rows=[row(4, -20, "ATM", other_account="bank")])
+
+
+def test_a_wrong_row_stops_the_whole_import(me):
+    category(me, "food")
+    k = key_of(me)
+    said = no(k, "import_transactions", account="bank", rows=[row(1, -5, "fine"), row(2, -5, "a", category="fod"), {"date": "2026-02-30", "amount": -5, "text": "b"}, row(3, 0, "c"), row(3, -1.005, "d"), row(3, -5, " ")])
+    assert all(f"row {n}:" in said for n in (2, 3, 4, 5, 6)) and "row 1:" not in said and "food" in said  # all at once, so it's fixed in one go
+    assert "rows" in no(k, "import_transactions", account="bank", rows=[]) and "500" in no(k, "import_transactions", account="bank", rows=[row(1, -5, "x")] * 501)
+    assert me.value("SELECT count(*) FROM tx WHERE user_id = :me") == 0
+
+
+def test_a_file_thats_open_on_the_site_stays_open(me):
+    from app import importer
+    draft = importer.start(me, me.bank, "mine.csv", b"date,amount,name\n2026-03-01,-5.00,shop\n")
+    ok(key_of(me), "import_transactions", account="bank", rows=[row(2, -7, "other shop")])
+    assert importer.draft(me, draft)[0]["name"] == "mine.csv"
+    assert "mine.csv" not in no(key_of(me), "undo_import", import_id=draft)
+
+
+def test_importing_in_other_currencies(me, conn):
+    for code, sent in (("USD", -1234.5), ("JPY", -1250)):
+        conn.execute("INSERT OR REPLACE INTO fx_rate VALUES (?, '2026-03-01', 2.0)", (code,))
+        wallets.create(me, {"name": code, "kind": "bank", "currency": code, "opening_balance": "0", "opening_date": "2026-01-01", "in_net_worth": "1"})
+        assert ok(key_of(me), "import_transactions", account=code, rows=[row(2, sent, "shop")])["added"] == 1
+        a = next(a for a in ok(key_of(me), "accounts")["accounts"] if a["name"] == code)
+        assert (a["balance"], a["currency"], a["in_EUR"]) == (sent, code, sent / 2)
+
+
 def test_names_that_could_be_two_things(me):
     a, b = category(me, "home"), category(me, "car")
     category(me, "repairs", parent=a)
@@ -377,12 +461,21 @@ def test_odd_values_never_crash_a_tool(me):
     odd = ["", " ", "0", "-1", "null", "9" * 40, "2026-13", "2026-02-30", "0000-00-00", "%_\"'", "x" * 5000, "İı🦊", 0, -1, 10 ** 30, 1e308, True, None, [], {}]
     for tool in send(k, "tools/list").json()["result"]["tools"]:
         fields = tool["inputSchema"].get("properties", {})
-        good = {"amount": 5, "price": 5, "id": t, "status": "paid", "goal": "trip", "ids": [t], "kind": "goal", "name": "trip"}
+        good = {"amount": 5, "price": 5, "id": t, "status": "paid", "goal": "trip", "ids": [t], "kind": "goal", "name": "trip", "account": "bank", "import_id": 1,
+                "rows": [{"date": "2026-03-01", "amount": -5, "text": "shop"}]}
         need = {f: good[f] for f in tool["inputSchema"].get("required", [])}
         for field in fields:
             for value in odd:
                 got, wrong = ask(k, tool["name"], **{**need, field: value})
                 assert not wrong or got != f"Error executing tool {tool['name']}", (tool["name"], field, value)  # nothing after it = it crashed
+
+
+def test_odd_rows_never_crash_the_import(me):
+    k = key_of(me)
+    for field in ("date", "amount", "text", "name", "category", "note", "other_account", "add_anyway"):
+        for value in ("", "0", "null", "2026-02-30", "%_\"'", "x" * 5000, "İı🦊", "a\x00b", 0, -1, 10 ** 30, 1e308, True, None, [], {}):
+            got, wrong = ask(k, "import_transactions", account="bank", rows=[{**row(1, -5, "shop"), field: value}])
+            assert not wrong or got != "Error executing tool import_transactions", (field, value)
 
 
 def test_a_crash_says_nothing(me, monkeypatch):

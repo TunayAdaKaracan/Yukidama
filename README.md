@@ -129,8 +129,12 @@ claude mcp add --transport http yukidama http://localhost:8000/mcp --header "Aut
 An AI app that runs in Docker reaches Yukidama on the same computer at `http://host.docker.internal:8000/mcp`. Apps in the cloud, like claude.ai,
 need Yukidama to be [on the internet](#on-the-internet) with https.
 
-The AI can add, change and delete transactions, mark payments, set budgets, put money in goals, and delete budgets, goals, categories and repeating payments.
-Deleted transactions go to the trash first, the rest is gone for good. It can't import files or touch accounts and settings. A key that can only read can't change anything.
+The AI can import bank files, add, change and delete transactions, mark payments, set budgets, put money in goals, and delete budgets, goals, categories and repeating payments.
+Deleted transactions go to the trash first, the rest is gone for good. It can't touch accounts and settings. A key that can only read can't change anything.
+
+To import a file, give it to the AI in its own app (CSV, Excel, PDF, a photo, whatever that app can read) and say which account it's from. It picks the categories and enters the
+rows, and Yukidama leaves out what's already there, ticks off bills and can undo the whole import. The AI has to write out every row, so with a small local model
+a long file takes a while, and it's good to check what it made of it.
 
 ## Privacy: what leaves the server
 
