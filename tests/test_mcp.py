@@ -10,7 +10,7 @@ from app.db import tx
 from .conftest import account, app_client, new_user, spend, with_bank
 
 READ = {"overview", "accounts", "categories", "transactions", "payments", "budgets", "goals", "forecast", "can_i_afford", "spending_report"}
-WRITE = {"import_transactions", "undo_import", "delete_transactions", "restore_transactions", "delete", "change_transaction", "mark_payment", "set_budget", "put_in_goal"}
+WRITE = {"add_category", "add_goal", "add_repeating", "import_transactions", "undo_import", "delete_transactions", "restore_transactions", "delete", "change_transaction", "mark_payment", "set_budget", "put_in_goal"}
 
 
 @pytest.fixture(autouse=True)
@@ -154,6 +154,8 @@ def test_nobody_reaches_someone_elses_money(me, conn):
     said = [no(k, "change_transaction", id=t, name="mine now"), no(k, "mark_payment", id=o, status="paid"), no(k, "put_in_goal", goal=str(g), amount=5),
             no(k, "put_in_goal", goal="zebragoal", amount=5), no(k, "add_transaction", amount=5, account="zebrabank"), no(k, "add_transaction", amount=5, account=str(secret)),
             no(k, "transactions", account="zebrabank"), no(k, "transactions", category="zebracat"), no(k, "set_budget", amount=5, category="zebracat"),
+            no(k, "add_category", name="x", inside="zebracat"), no(k, "add_goal", name="x", target=5, account="zebrabank"),
+            no(k, "add_repeating", name="x", amount=5, next_date="2026-03-20", account="zebrabank"), no(k, "add_repeating", name="x", amount=5, next_date="2026-03-20", category="zebracat"),
             no(k, "undo_import", import_id=theirs), no(k, "import_transactions", account="zebrabank", rows=[{"date": "2026-03-01", "amount": -5, "text": "x"}]),
             no(k, "delete_transactions", ids=[t]), no(k, "restore_transactions", ids=[t]), *[no(k, "delete", kind=x, name=n) for x, n in
             (("goal", "zebragoal"), ("goal", str(g)), ("category", "zebracat"), ("category", str(cat)), ("budget", "zebracat"), ("repeating", str(bill)))]]
@@ -362,6 +364,66 @@ def test_two_bills_with_the_same_name(me):
     assert [p["amount"] for p in ok(k, "payments")["payments"]] == [20]
 
 
+def test_making_categories(me):
+    k = key_of(me)
+    assert ok(k, "add_category", name="pets", type="need", icon="paw") == {"category": "pets", "kind": "expense", "inside": None}
+    assert ok(k, "add_category", name="vet", inside="pets")["inside"] == "pets"
+    ok(k, "add_category", name="freelance", kind="income")
+    got = ok(k, "categories")
+    assert {"name": "pets", "parts": ["vet"]} in got["expense"] and got["income"][-1]["name"] == "freelance"
+    assert me.value("SELECT type FROM category WHERE user_id = :me AND name = 'pets'") == "need"
+    assert "already" in no(k, "add_category", name="Pets")
+    assert "parent" in no(k, "add_category", name="claws", inside="pets > vet")  # only one level
+    for bad in (dict(kind="spending"), dict(type="maybe"), dict(icon="dragon"), dict(kind="income", type="need"), dict(name=" ")):
+        no(k, "add_category", **{"name": "x", **bad})
+    assert me.value("SELECT count(*) FROM category WHERE user_id = :me") == 3
+    assert ok(k, "add_transaction", amount=30, name="dr paw", category="vet")["transaction"]["parts"][0]["category"] == "vet"
+
+
+def test_making_goals(me):
+    account(me, "savings", "savings", "500")
+    k = key_of(me)
+    g = ok(k, "add_goal", name="japan", target=1500.5, account="savings", by="2026-12-01")["goal"]
+    assert (g["name"], g["target"], g["saved"], g["wanted_by"]) == ("japan", 1500.5, 0, "2026-12-01")
+    assert me.value("SELECT account_id FROM goal WHERE user_id = :me") != me.bank
+    assert ok(k, "put_in_goal", goal="japan", amount=100)["goal"]["saved"] == 100
+    ok(k, "add_goal", name="bike", target=300)
+    assert "already" in no(k, "add_goal", name="Japan", target=5)
+    for bad in (dict(target=0), dict(target=-5), dict(by="2026-01-01"), dict(by="soon"), dict(account="nope")):
+        no(k, "add_goal", **{"name": "x", "target": 5, **bad})
+    assert len(ok(k, "goals")["goals"]) == 2
+
+
+def test_making_repeating_payments(me):
+    category(me, "fun"), category(me, "pay", "income")
+    account(me, "savings", "savings", "0")
+    k = key_of(me)
+    got = ok(k, "add_repeating", name="Netflix", amount=13.99, next_date="2026-03-20", kind="subscription", category="fun")["repeating"]
+    assert (got["name"], got["kind"], got["amount"], got["every"], got["next_date"], got["account"], got["category"]) == ("Netflix", "subscription", 13.99, "1 month", "2026-03-20", "bank", "fun")
+    p = ok(k, "payments")
+    assert [(x["name"], x["amount"], x["status"], x["due_on"]) for x in p["payments"]] == [("Netflix", 13.99, "due", "2026-03-20")]
+    assert "already" in no(k, "add_repeating", name="netflix", amount=13.99, next_date="2026-03-20", kind="bill")  # a bill or a subscription, it's the same thing
+    ok(k, "add_repeating", name="salary", amount=2000, next_date="2026-03-27", kind="income", category="pay")
+    ok(k, "add_repeating", name="to savings", amount=50, next_date="2026-03-18", kind="transfer", to_account="savings", every=2, unit="week")
+    assert [x["name"] for x in ok(k, "payments")["income"]] == ["salary"]
+    assert ok(k, "add_repeating", name="insurance", amount=90, next_date="2026-06-01", unit="year", ends_on="2028-06-01")["repeating"]["every"] == "1 year"
+    n = me.value("SELECT count(*) FROM schedule WHERE user_id = :me")
+    for bad in (dict(kind="loan"), dict(kind="transfer"), dict(kind="income", category="fun"), dict(unit="fortnight"), dict(every=0), dict(amount=0), dict(amount=-5), dict(next_date="soon"),
+                dict(ends_on="2026-01-01"), dict(kind="transfer", to_account="bank"), dict(to_account="savings"), dict(kind="transfer", to_account="savings", category="fun")):
+        no(k, "add_repeating", **{"name": "x", "amount": 5, "next_date": "2026-03-20", **bad})
+    assert me.value("SELECT count(*) FROM schedule WHERE user_id = :me") == n
+    ok(k, "delete", kind="repeating", name="Netflix")
+    ok(k, "add_repeating", name="Netflix", amount=15.99, next_date="2026-04-20", kind="subscription")  # gone, so it can come back
+
+
+def test_a_repeating_payment_that_pays_itself(me):
+    k = key_of(me)
+    ok(k, "add_repeating", name="gym", amount=40, next_date="2026-03-20")
+    ok(k, "add_repeating", name="phone", amount=10, next_date="2026-03-20", pays_itself=True)
+    assert wallets.balance(me, me.bank) == 100000  # nothing before its day
+    assert me.row("SELECT autopay FROM schedule WHERE user_id = :me AND name = 'phone'")[0] == 1 and me.row("SELECT autopay FROM schedule WHERE user_id = :me AND name = 'gym'")[0] == 0
+
+
 # ---------------------------------------------------------------- a bank file the AI read
 def row(day, amount, text, **more):
     return {"date": f"2026-03-{day:02d}", "amount": amount, "text": text, **more}
@@ -459,13 +521,17 @@ def test_odd_values_never_crash_a_tool(me):
     goals.save(me, {"name": "trip", "target": "300", "account_id": me.bank})
     k = key_of(me)
     odd = ["", " ", "0", "-1", "null", "9" * 40, "2026-13", "2026-02-30", "0000-00-00", "%_\"'", "x" * 5000, "İı🦊", 0, -1, 10 ** 30, 1e308, True, None, [], {}]
+    n = 0
     for tool in send(k, "tools/list").json()["result"]["tools"]:
         fields = tool["inputSchema"].get("properties", {})
-        good = {"amount": 5, "price": 5, "id": t, "status": "paid", "goal": "trip", "ids": [t], "kind": "goal", "name": "trip", "account": "bank", "import_id": 1,
+        good = {"amount": 5, "price": 5, "id": t, "status": "paid", "goal": "trip", "ids": [t], "kind": "goal", "name": "trip", "account": "bank", "import_id": 1, "target": 300, "next_date": "2026-03-20",
                 "rows": [{"date": "2026-03-01", "amount": -5, "text": "shop"}]}
         need = {f: good[f] for f in tool["inputSchema"].get("required", [])}
         for field in fields:
             for value in odd:
+                n += 1
+                if tool["name"].startswith("add_") and "name" in need:
+                    need["name"] = f"new {n}"  # else it only ever says there's one already
                 got, wrong = ask(k, tool["name"], **{**need, field: value})
                 assert not wrong or got != f"Error executing tool {tool['name']}", (tool["name"], field, value)  # nothing after it = it crashed
 
