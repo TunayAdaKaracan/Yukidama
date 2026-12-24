@@ -107,15 +107,20 @@ def _bare(cell: str) -> str:
     return re.sub(r"[€$£₺¥]|\b[A-Z]{3}\b|\b(TL|kr|zł)\b", "", cell).replace("\u00a0", " ").strip()
 
 
+THOUSANDS = re.compile(r"[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*")  # 25.000 or 1,250,000, no cents in these
+
+
 def comma_decimals(cells: list[str]) -> bool:
-    """Whether these numbers use a comma for the cents."""
-    votes = 0
+    """does this file use a comma for the cents? if any amount has cents we just go with that. if none do then 25.000 is
+    25 thousand not 25,00 since no bank writes 3 decimals, so the cents sign has to be the other one"""
+    votes = whole = 0
     for c in map(_bare, cells):
         if _numberish(c):
-            tail = re.search(r"([.,])(\d+)\D*$", c)
-            if tail and (len(tail[2]) != 3 or ("," in c and "." in c)):
+            if m := THOUSANDS.fullmatch(re.sub(r"[^\d.,]", "", c)):
+                whole += 1 if m[1] == "." else -1
+            elif tail := re.search(r"([.,])(\d+)\D*$", c):
                 votes += 1 if tail[1] == "," else -1
-    return votes > 0
+    return (votes or whole) > 0
 
 
 def number(cell: str, comma: bool, digits: int) -> int | None:

@@ -181,6 +181,23 @@ def test_numbers(cell, comma, want):
     assert importer.number(cell, comma, 2) == want
 
 
+@pytest.mark.parametrize("cells, comma", [
+    (["-25.000", "45.000"], True), (["-25,000", "45,000"], False), (["1.250.000"], True), (["1,250,000"], False), (["25.000 TL", "-500"], True),
+    (["25.000", "12.50"], False), (["25,000", "12,50"], True),  # one amount with cents is enough for the whole file
+    (["0.500", "25.000"], False), (["1234,500"], True),  # these cant be thousands
+    (["-5", "20"], False), ([], False)])
+def test_which_sign_is_for_the_cents(cells, comma):
+    assert importer.comma_decimals(cells) is comma
+
+
+def test_a_file_with_only_whole_thousands(me):
+    before = wallets.balance(me, me.bank)
+    bring(me, "Tarih;Açıklama;Tutar\n10.03.2026;KİRA;-25.000\n11.03.2026;MAAŞ;45.000\n12.03.2026;ARABA;-1.250.000\n")
+    assert wallets.balance(me, me.bank) == before - 2_500_000 + 4_500_000 - 125_000_000
+    data = importer.table("Date,Description,Amount\n2026-03-10,RENT,\"-25,000\"\n2026-03-11,PAY,\"45,000\"\n")
+    assert [r["amount"] for r in importer.rows_of(data, importer.guess(data), 2)] == [-2_500_000, 4_500_000]
+
+
 def bring(me, raw, picked=None, acc=None):
     id_ = importer.start(me, acc or me.bank, "bank.csv", raw if isinstance(raw, bytes) else raw.encode())
     b, data, m = importer.draft(me, id_)
