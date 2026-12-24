@@ -40,6 +40,7 @@ SECTIONS = [
         Field("backup_keep", "backups to keep", "older ones are removed.", "int", min=1, max=365)]),
     ("the outside world", "globe", [
         Field("rates_auto", "look up exchange rates", "from the European Central Bank, once a day, only when someone uses a second currency.", "bool"),
+        Field("mcp", "AI apps may connect (MCP)", "at /mcp, only with an API key someone made for it. What the AI reads goes to whoever runs it; with one on your own computer it stays there.", "bool"),
         Field("notify_ntfy_servers", "ntfy servers people may use", "with commas between. Reminders only ever go to these and to the browsers' own push services.")]),
     ("easter eggs", "paw", [
         Field("egg_mascot", "click Kutup for a hop and a line", "", "bool"),

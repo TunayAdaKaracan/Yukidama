@@ -266,7 +266,7 @@ def key_new(request: Request, me=Depends(post_me)):
     f = me.form
     with tx(me.conn):
         key = apikeys.create(me, f.get("name"), f.get("read") == "1", f.get("write") == "1")
-    return render(request, "key.html", {"me": me, "key": key, "write": f.get("write") == "1", "base": get_settings().public_base})
+    return render(request, "key.html", {"me": me, "key": key, "write": f.get("write") == "1", "base": get_settings().public_base, "mcp": get_settings().mcp})
 
 
 @router.post("/settings/keys/{id_}/delete")

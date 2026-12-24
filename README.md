@@ -19,6 +19,7 @@ how "safe to spend" is counted, how card bills and installments work, what "make
 - [Configuration](#configuration)
 - [Letting people in](#letting-people-in)
 - [API](#api)
+- [Connecting an AI (MCP)](#connecting-an-ai-mcp)
 - [Privacy: what leaves the server](#privacy-what-leaves-the-server)
 - [Backups](#backups)
 - [Development](#development)
@@ -104,12 +105,39 @@ curl -X POST https://your.site/api/v1/quick -H "Authorization: Bearer yd_…" -H
 
 `GET /api/v1/summary`, `/api/v1/transactions` (same filters as the page) and `/api/v1/accounts` read.
 
+## Connecting an AI (MCP)
+
+An AI app can read your numbers and write things down for you: "can I afford a 300 € phone in 3 parts?", "add 3,50 for coffee". It works with
+local models and online ones, as long as the app takes MCP servers over HTTP. It's off until the owner turns it on in admin → site (or with
+`mcp: true` in `config.yml`).
+
+1. Make a key in settings → API keys. *read my numbers* lets the AI look, *write things down* lets it change things, and it needs both to edit what's already there.
+2. Give the app the address `http://localhost:8000/mcp` (or your own) and the header `Authorization: Bearer yd_…`.
+
+LM Studio and Cursor take it like this in their `mcp.json`:
+
+```json
+{"mcpServers": {"yukidama": {"url": "http://localhost:8000/mcp", "headers": {"Authorization": "Bearer yd_…"}}}}
+```
+
+Claude Code:
+
+```bash
+claude mcp add --transport http yukidama http://localhost:8000/mcp --header "Authorization: Bearer yd_…"
+```
+
+An AI app that runs in Docker reaches Yukidama on the same computer at `http://host.docker.internal:8000/mcp`. Apps in the cloud, like claude.ai,
+need Yukidama to be [on the internet](#on-the-internet) with https.
+
+The AI can add and change transactions, mark payments, set budgets and put money in goals. It can't delete anything, import files or touch accounts and settings.
+
 ## Privacy: what leaves the server
 
-Only two things, and both can be switched off:
+Only these things, and all of them can be switched off:
 
 - **Exchange rates.** The public rate file of the European Central Bank is downloaded once a day, only if someone uses a second currency. Nothing about anyone is sent.
 - **Reminders.** They go to the browsers people switched them on in (only through the push services of Chrome, Firefox, Edge and Safari, encrypted so only that browser can read them), and to the ntfy servers listed in `config.yml`.
+- **AI apps**, only if the owner turned them on and someone made a key for one. Everything the AI reads goes to whoever runs it. With a model on your own computer it stays there.
 
 Those addresses are stored encrypted with `SECRET_KEY`. If you change the key, they have to be set again.
 

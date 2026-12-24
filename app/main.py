@@ -10,8 +10,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.routing import Route
 
-from . import jobs
+from . import jobs, mcp_server
 from .auth import LoginRequired, ensure_owner, load_user
 from .config import KNOWN_PASSWORDS, KNOWN_SECRET_KEYS, ROOT_DIR, get_settings
 from .db import connect, init_storage
@@ -59,7 +60,8 @@ async def lifespan(app: FastAPI):
     finally:
         conn.close()
     task = asyncio.create_task(jobs.loop())
-    yield
+    async with mcp_server.running(app):
+        yield
     task.cancel()
 
 
@@ -117,6 +119,8 @@ def create_app() -> FastAPI:
     app.mount("/static", StaticFiles(directory=ROOT_DIR / "static"), name="static")
     for r in (people, home, transactions, month, budgets, accounts, plans, goals, stretch, charts, inout, api, reminders, settings, admin):
         app.include_router(r.router)
+
+    app.router.routes.append(Route("/mcp", endpoint=mcp_server.Door()))
 
     @app.get("/healthz", include_in_schema=False)
     def healthz():

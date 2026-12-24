@@ -29,6 +29,8 @@ site:
   # Where the source code of THIS copy lives; the footer links to it. Yukidama is AGPL-3.0: the people using your
   # site must be able to get the code it runs. With a fork or a changed copy, set this to your own repository.
   repository: https://github.com/TunayAdaKaracan/yukidama
+  # Let AI apps connect at /mcp with an API key (settings → API keys). What they read goes to whoever runs that AI.
+  mcp: false
 
 defaults:
   # What new people start with. They can pick something else.

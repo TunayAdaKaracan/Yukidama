@@ -9,5 +9,7 @@
   -H "Content-Type: application/json" \
   -d '{"text": "3,50 coffee"}'</pre><p class="small muted">on an iPhone: Shortcuts → “Ask for Input” → “Get Contents of URL” with method POST, that header, and a JSON body with <code>text</code>.</p>{% endif %}
   <p class="small muted">to read: <code>/api/v1/summary</code>, <code>/api/v1/transactions</code> and <code>/api/v1/accounts</code>.</p>
+  {% if mcp %}<h2>connect an AI</h2><p class="small">in an app that takes MCP servers over HTTP (LM Studio, Cursor, Claude Code…), add this address and header:</p><pre class="code">{{ base }}/mcp
+Authorization: Bearer {{ key[:7] }}…</pre><p class="small muted">everything it reads goes to whoever runs that AI. With one on your own computer it stays there.</p>{% endif %}
   <div class="form-actions"><a class="btn btn-plain" href="/settings#keys">done</a></div></section>
 {% endblock %}

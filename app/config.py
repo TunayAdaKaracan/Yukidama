@@ -145,6 +145,8 @@ class Settings(BaseSettings):
     # where this copy's source code is: the footer links to it. Running a changed copy? Point it at your own repository.
     repository: str = "https://github.com/TunayAdaKaracan/yukidama"
 
+    mcp: bool = False  # let AI apps connect at /mcp, with an API key
+
     # --- defaults for new people
     default_currency: str = "EUR"
     default_number_format: str = "eu"  # eu = 1.234,56 · us = 1,234.56

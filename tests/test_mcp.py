@@ -1,0 +1,348 @@
+"""The MCP server: who gets in, what a key may do, and that the numbers are the same ones the pages show."""
+import json
+
+import pytest
+
+from app import apikeys, auth, budgets, categories, goals, safe, schedules, siteconfig, transactions, wallets
+from app.config import get_settings
+from app.db import tx
+
+from .conftest import account, app_client, new_user, spend, with_bank
+
+READ = {"overview", "accounts", "categories", "transactions", "payments", "budgets", "goals", "forecast", "can_i_afford", "spending_report"}
+WRITE = {"change_transaction", "mark_payment", "set_budget", "put_in_goal"}
+
+
+@pytest.fixture(autouse=True)
+def on(monkeypatch):
+    monkeypatch.setattr(get_settings(), "mcp", True)
+
+
+def send(key, method, params=None, **headers):
+    h = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18", **headers}
+    if key:
+        h["Authorization"] = f"Bearer {key}"
+    return app_client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}, headers=h)
+
+
+def key_of(me, read=True, write=True):
+    return apikeys.create(me, "ai", read, write)
+
+
+def ask(key, tool, **args):
+    """(what the tool said, whether it's an error)"""
+    r = send(key, "tools/call", {"name": tool, "arguments": args})
+    assert r.status_code == 200, r.text
+    got = r.json()["result"]
+    text = got["content"][0]["text"]
+    return (text, True) if got.get("isError") else (json.loads(text), False)
+
+
+def ok(key, tool, **args):
+    got, wrong = ask(key, tool, **args)
+    assert not wrong, got
+    return got
+
+
+def no(key, tool, **args):
+    got, wrong = ask(key, tool, **args)
+    assert wrong, got
+    return got
+
+
+def category(me, name, kind="expense", parent=None):
+    return categories.save(me, None, {"name": name, "kind": kind, "parent_id": parent, "icon": "", "color": ""})
+
+
+# ---------------------------------------------------------------- the door
+def test_its_off_until_someone_turns_it_on(me, monkeypatch):
+    assert type(get_settings()).model_fields["mcp"].default is False
+    assert "mcp" in siteconfig.FIELDS  # the owner can do it on the admin page
+    k = key_of(me)
+    monkeypatch.setattr(get_settings(), "mcp", False)
+    assert send(k, "tools/list").status_code == 404
+    monkeypatch.setattr(get_settings(), "mcp", True)
+    assert send(k, "tools/list").status_code == 200  # no restart needed
+
+
+def test_only_a_working_key_gets_in(me, conn):
+    k = key_of(me)
+    for bad in (None, "yd_wrong", k + "x"):
+        r = send(bad, "tools/list")
+        assert r.status_code == 401 and r.headers["www-authenticate"] == "Bearer"
+    assert send(k, "tools/list").status_code == 200
+    conn.execute("UPDATE user SET disabled = 1 WHERE id = ?", (me.uid,))
+    assert send(k, "tools/list").status_code == 401
+    conn.execute("UPDATE user SET disabled = 0 WHERE id = ?", (me.uid,))
+    me.delete("api_key", me.value("SELECT id FROM api_key WHERE user_id = :me"))
+    assert send(k, "tools/list").status_code == 401
+
+
+def test_too_many_wrong_keys(me):
+    k = key_of(me)
+    for _ in range(20):
+        assert send("yd_guess", "tools/list").status_code == 401
+    assert send(k, "tools/list").status_code == 429
+    assert app_client.get("/api/v1/summary", headers={"Authorization": f"Bearer {k}"}).status_code == 429  # one count for both doors
+    auth._failures.clear()
+    assert send(k, "tools/list").status_code == 200
+
+
+def test_local_names_work_but_other_websites_dont(me):
+    k = key_of(me)
+    for host in ("localhost:8000", "127.0.0.1:8000", "192.168.1.5:8000", "host.docker.internal:8000", "homeserver.local"):
+        assert send(k, "tools/list", Host=host).status_code == 200
+    for origin in ("http://localhost:3000", "http://127.0.0.1:6274", "http://[::1]:80", "http://homeserver.local:3000", "app://obsidian.md", "null"):
+        assert send(k, "tools/list", Host="homeserver.local", Origin=origin).status_code == 200, origin
+    for origin in ("https://evil.example", "http://localhost.evil.example", "http://[broken"):
+        assert send(k, "tools/list", Origin=origin).status_code == 403, origin
+
+
+def test_an_ai_that_runs_in_a_browser_tab(me):
+    ask_first = {"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type"}
+    r = app_client.options("/mcp", headers=ask_first)
+    assert r.status_code == 204 and r.headers["access-control-allow-origin"] == "http://localhost:3000" and "authorization" in r.headers["access-control-allow-headers"]
+    assert send(key_of(me), "tools/list", Origin="http://localhost:3000").headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert app_client.options("/mcp", headers={**ask_first, "Origin": "https://evil.example"}).status_code == 403
+
+
+def test_the_first_hello_and_odd_requests(me):
+    k = key_of(me)
+    hello = send(k, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "x", "version": "1"}}).json()["result"]
+    assert hello["serverInfo"]["name"] == "Yukidama" and hello["instructions"]
+    h = {"Authorization": f"Bearer {k}", "Accept": "application/json, text/event-stream"}
+    assert app_client.get("/mcp", headers=h).status_code == 405 and app_client.delete("/mcp", headers=h).status_code == 405
+    assert app_client.post("/mcp", headers={**h, "Content-Type": "application/json"}, content=b"{nope").status_code == 400
+    assert "nope" in no(k, "nope")
+
+
+# ---------------------------------------------------------------- what a key may do
+def test_a_key_only_sees_what_it_may_do(me):
+    tools = lambda k: {t["name"]: t for t in send(k, "tools/list").json()["result"]["tools"]}
+    both, read, write = key_of(me), key_of(me, write=False), key_of(me, read=False)
+    assert set(tools(both)) == READ | WRITE | {"add_transaction"}
+    assert set(tools(read)) == READ and all(t["annotations"]["readOnlyHint"] for t in tools(read).values())
+    assert set(tools(write)) == {"add_transaction"}
+    assert all(t["description"] for t in tools(both).values())
+    assert "me" not in json.dumps([list(t["inputSchema"].get("properties", {})) for t in tools(both).values()]).split('"')
+    # and calling it by name anyway doesn't help
+    assert "isn't allowed to write" in no(read, "add_transaction", amount=5, name="coffee")
+    assert "isn't allowed to read" in no(write, "overview")
+    assert "isn't allowed to read" in no(write, "change_transaction", id=1, name="x")
+    assert me.value("SELECT count(*) FROM tx WHERE user_id = :me") == 0
+
+
+def test_a_write_only_key_isnt_told_my_accounts(me):
+    assert "bank" not in no(key_of(me, read=False), "add_transaction", amount=5, name="coffee", account="zzz")
+    assert "bank" in no(key_of(me), "add_transaction", amount=5, name="coffee", account="zzz")
+
+
+def test_nobody_reaches_someone_elses_money(me, conn):
+    uid, _ = new_user(conn)
+    other = with_bank(conn, uid)
+    secret = account(other, "zebrabank", "savings", "500")
+    cat = category(other, "zebracat")
+    t = spend(other, "7", category=cat, payee="zebrashop")
+    g = goals.save(other, {"name": "zebragoal", "target": "300", "account_id": other.bank})
+    bill = schedules.create(other, {"kind": "bill", "name": "zebrabill", "amount": "10", "account_id": other.bank, "next_date": "2026-03-20", "every_n": "1", "unit": "month"})
+    o = other.value("SELECT min(id) FROM occurrence WHERE user_id = :me AND schedule_id = :s", {"s": bill})
+    before = conn.execute("SELECT count(*), sum(amount) FROM tx").fetchone()[:]
+    k = key_of(me)
+    for tool in READ:
+        assert "zebra" not in json.dumps(ok(k, tool, **({"price": 5} if tool == "can_i_afford" else {})))
+    said = [no(k, "change_transaction", id=t, name="mine now"), no(k, "mark_payment", id=o, status="paid"), no(k, "put_in_goal", goal=str(g), amount=5),
+            no(k, "put_in_goal", goal="zebragoal", amount=5), no(k, "add_transaction", amount=5, account="zebrabank"), no(k, "add_transaction", amount=5, account=str(secret)),
+            no(k, "transactions", account="zebrabank"), no(k, "transactions", category="zebracat"), no(k, "set_budget", amount=5, category="zebracat")]
+    assert not any("zebrashop" in x or "zebrabill" in x for x in said)
+    assert conn.execute("SELECT count(*), sum(amount) FROM tx").fetchone()[:] == before
+    assert transactions.get(other, t)["payee"] == "zebrashop"
+
+
+# ---------------------------------------------------------------- reading
+def test_the_numbers_are_the_ones_on_the_pages(me):
+    food = category(me, "food")
+    category(me, "coffee", parent=food)
+    spend(me, "12.50", category=food, payee="Şok Market")
+    budgets.save(me, food, 10000, 0, me.period())
+    k = key_of(me, write=False)
+    got = ok(k, "overview")
+    assert got["currency"] == "EUR" and got["today"] == "2026-03-15" and got["spent"] == 12.5
+    assert got["safe_to_spend"] == safe.safe_to_spend(me)["amount"] / 100
+    assert ok(k, "accounts")["accounts"] == [{"name": "bank", "kind": "bank", "balance": 987.5, "currency": "EUR"}]
+    assert ok(k, "categories")["expense"][-1] == {"name": "food", "parts": ["coffee"]}
+    b = ok(k, "budgets")["budgets"]
+    assert (b[0]["category"], b[0]["limit"], b[0]["spent"], b[0]["left"]) == ("food", 100, 12.5, 87.5)
+    r = ok(k, "spending_report", month="2026-03")
+    assert r["spent"] == 12.5 and r["categories"][0]["name"] == "food"
+    f = ok(k, "forecast", months=2)
+    assert f["now"] == 987.5 and len(f["months"]) == 2 and "lowest" in f
+    assert ok(k, "can_i_afford", price=20)["verdict"] in ("yes", "tight", "no")
+
+
+def test_finding_transactions(me):
+    food = category(me, "food")
+    spend(me, "12.50", category=food, payee="Şok Market")
+    spend(me, "90", day="2026-02-10", payee="shoes")
+    transactions.save(me, {"kind": "income", "amount": "500", "date": "2026-03-01", "account_id": me.bank, "payee": "dad"})
+    k = key_of(me, write=False)
+    names = lambda **f: [t["name"] for t in ok(k, "transactions", **f)["transactions"]]
+    assert names() == ["Şok Market", "dad", "shoes"]  # all of them when no time is given
+    assert names(month="2026-02") == ["shoes"] and names(start="2026-03-01", end="2026-03-05") == ["dad"]
+    assert names(search="market") == ["Şok Market"] and names(category="FOOD") == ["Şok Market"] and names(kind="income") == ["dad"]
+    assert names(at_least=50, kind="expense") == ["shoes"] and names(at_most=20) == ["Şok Market"]
+    assert names(uncategorised=True, kind="expense") == ["shoes"]
+    got = ok(k, "transactions", kind="expense")
+    assert got["spent"] == 102.5 and got["count"] == 2 and got["more"] is False
+    # a filter it didn't get is an error, not a different answer
+    assert "month" in no(k, "transactions", month="march") and "date" in no(k, "transactions", start="yesterday")
+    assert "food" in no(k, "transactions", category="fod") and "expense" in no(k, "transactions", kind="spending")
+
+
+def test_payments_and_marking_them(me):
+    schedules.create(me, {"kind": "bill", "name": "rent", "amount": "400", "account_id": me.bank, "next_date": "2026-03-20", "every_n": "1", "unit": "month"})
+    k = key_of(me)
+    p = ok(k, "payments")["payments"]
+    assert [(x["name"], x["due_on"], x["amount"], x["status"]) for x in p] == [("rent", "2026-03-20", 400, "due")]
+    done = ok(k, "mark_payment", id=p[0]["id"], status="paid", amount=390, date="2026-03-14")
+    assert done["status"] == "paid" and wallets.balance(me, me.bank) == 100000 - 39000
+    assert "already paid" in no(k, "mark_payment", id=p[0]["id"], status="paid")
+    assert ok(k, "mark_payment", id=p[0]["id"], status="due")["status"] == "due" and wallets.balance(me, me.bank) == 100000
+    assert ok(k, "mark_payment", id=p[0]["id"], status="skipped")["status"] == "skipped"
+    assert "paid, skipped or due" in no(k, "mark_payment", id=p[0]["id"], status="done")
+    assert "far" in no(k, "payments", month="2099-01")
+
+
+# ---------------------------------------------------------------- writing
+def test_adding(me):
+    food = category(me, "food")
+    account(me, "wallet", "cash", "50")
+    k = key_of(me)
+    t = ok(k, "add_transaction", amount=3.5, name="coffee", category="food", account="Wallet", tags="work, morning", date="2026-03-14", note="oat")["transaction"]
+    assert (t["amount"], t["name"], t["account"], t["date"], t["parts"][0]["category"], sorted(t["tags"]), t["note"]) == (3.5, "coffee", "wallet", "2026-03-14", "food", ["morning", "work"], "oat")
+    t = ok(k, "add_transaction", amount="1250", name="salary", kind="income")["transaction"]  # small models like to send numbers as text
+    assert (t["amount"], t["kind"], t["account"], t["date"]) == (1250, "income", "bank", "2026-03-15")
+    t = ok(k, "add_transaction", amount=20, kind="transfer", account="bank", to_account="wallet")["transaction"]
+    assert (t["account"], t["to_account"]) == ("bank", "wallet")
+    assert ok(k, "add_transaction", amount=5, name="shop", refund=True)["transaction"]["amount"] == -5
+    n = me.value("SELECT count(*) FROM tx WHERE user_id = :me")
+    for bad in (dict(amount=0), dict(amount=-5), dict(amount=1.005), dict(amount=1e30), dict(amount=5, category="nope"), dict(amount=5, date="tomorrow"),
+                dict(amount=5, kind="transfer"), dict(amount="lots"), dict()):
+        no(k, "add_transaction", **bad)
+    assert me.value("SELECT count(*) FROM tx WHERE user_id = :me") == n and food
+
+
+def test_us_numbers_dont_get_mixed_up(conn, today):
+    today("2026-03-15")
+    uid, _ = new_user(conn, number_format="us")
+    m = with_bank(conn, uid)
+    k = key_of(m)
+    assert ok(k, "add_transaction", amount=1234.5, name="laptop")["transaction"]["amount"] == 1234.5
+    assert ok(k, "transactions", at_least=1234.5)["count"] == 1 and ok(k, "transactions", at_least=1234.51)["count"] == 0
+
+
+def test_adding_a_bill_by_hand_ticks_it(me):
+    schedules.create(me, {"kind": "bill", "name": "rent", "amount": "400", "account_id": me.bank, "next_date": "2026-03-20", "every_n": "1", "unit": "month"})
+    k = key_of(me)
+    assert ok(k, "add_transaction", amount=400, name="rent")["paid_off"] == "rent"
+    assert ok(k, "payments")["payments"][0]["status"] == "paid"
+
+
+def test_changing_only_what_was_asked(me):
+    food, fun = category(me, "food"), category(me, "fun")
+    t = spend(me, "12.50", category=food, payee="shop", note="hm", tags="a, b")
+    k = key_of(me)
+    got = ok(k, "change_transaction", id=t, name="market")["transaction"]
+    assert (got["name"], got["amount"], got["note"], got["tags"], got["parts"][0]["category"], got["date"]) == ("market", 12.5, "hm", ["a", "b"], "food", "2026-03-10")
+    got = ok(k, "change_transaction", id=t, amount=20, category="fun")["transaction"]
+    assert (got["name"], got["amount"], got["parts"]) == ("market", 20, [{"category": "fun", "amount": 20}]) and fun
+    assert "nothing to change" in no(k, "change_transaction", id=t)
+
+
+def test_changing_a_split_or_a_refund_keeps_it(me):
+    food, fun = category(me, "food"), category(me, "fun")
+    t = spend(me, "30", payee="shop", split_amount=["10", "20"], split_category=[food, fun], split_note=["x", "y"])
+    k = key_of(me)
+    got = ok(k, "change_transaction", id=t, name="market")["transaction"]
+    assert got["name"] == "market" and got["parts"] == [{"category": "food", "amount": 10}, {"category": "fun", "amount": 20}]
+    assert [s["note"] for s in transactions.get(me, t)["splits"]] == ["x", "y"]
+    assert "parts" in no(k, "change_transaction", id=t, amount=40) and "parts" in no(k, "change_transaction", id=t, category="food")
+    r = spend(me, "5", payee="shop", refund="1")
+    assert ok(k, "change_transaction", id=r, note="back")["transaction"]["amount"] == -5
+
+
+def test_changing_something_in_another_currency(me, conn):
+    conn.execute("INSERT OR REPLACE INTO fx_rate VALUES ('USD', '2026-03-10', 2.0)")
+    usd = wallets.create(me, {"name": "dollars", "kind": "bank", "currency": "USD", "opening_balance": "100", "opening_date": "2026-01-01", "in_net_worth": "1"})
+    t = spend(me, "10", account=usd, payee="shop")
+    k = key_of(me)
+    ok(k, "change_transaction", id=t, name="store")
+    row = transactions.get(me, t)
+    assert (row["amount"], row["from_amount"], row["payee"]) == (500, 1000, "store")
+    assert "amount" in no(k, "change_transaction", id=t, account="bank")  # 10 dollars aren't 10 euros
+    assert ok(k, "change_transaction", id=t, account="bank", amount=5)["transaction"]["amount"] == 5
+
+
+def test_budgets_and_goals(me):
+    food = category(me, "food")
+    k = key_of(me)
+    assert ok(k, "set_budget", amount=200, category="food")["budget"]["limit"] == 200
+    budgets.save(me, food, 20000, 1, me.period())  # with what was left over added
+    ok(k, "set_budget", amount=150, category="food")
+    assert [(b["limit"], b["rollover"]) for b in budgets.overview(me, me.period())] == [(15000, 1)]  # that choice stays
+    assert ok(k, "set_budget", amount=300, category="food", only_this_month=True)["budget"]["limit"] == 300
+    assert budgets.overview(me, me.period().shift(1))[0]["limit"] == 15000
+    assert ok(k, "set_budget", amount=900)["budget"]["category"] is None  # the whole month
+    goals.save(me, {"name": "trip", "target": "300", "account_id": me.bank})
+    assert ok(k, "put_in_goal", goal="trip", amount=100)["goal"]["saved"] == 100
+    assert ok(k, "put_in_goal", goal="Trip", amount=-40)["goal"]["saved"] == 60
+    assert "only" in no(k, "put_in_goal", goal="trip", amount=-100)
+    assert ok(k, "goals")["goals"][0] | {"name": "trip", "saved": 60, "target": 300, "left": 240} == ok(k, "goals")["goals"][0]
+
+
+def test_names_that_could_be_two_things(me):
+    a, b = category(me, "home"), category(me, "car")
+    category(me, "repairs", parent=a)
+    category(me, "repairs", parent=b)
+    k = key_of(me)
+    assert "car > repairs" in no(k, "add_transaction", amount=5, category="repairs")
+    assert ok(k, "add_transaction", amount=5, category="car > repairs")["transaction"]["parts"][0]["category"] == "repairs"
+
+
+def test_odd_values_never_crash_a_tool(me):
+    """an AI can send anything, it should always get a sentence back that helps and never a crash"""
+    t = spend(me, "5", payee="shop")
+    goals.save(me, {"name": "trip", "target": "300", "account_id": me.bank})
+    k = key_of(me)
+    odd = ["", " ", "0", "-1", "null", "9" * 40, "2026-13", "2026-02-30", "0000-00-00", "%_\"'", "x" * 5000, "İı🦊", 0, -1, 10 ** 30, 1e308, True, None, [], {}]
+    for tool in send(k, "tools/list").json()["result"]["tools"]:
+        fields = tool["inputSchema"].get("properties", {})
+        good = {"amount": 5, "price": 5, "id": t, "status": "paid", "goal": "trip"}
+        need = {f: good[f] for f in tool["inputSchema"].get("required", [])}
+        for field in fields:
+            for value in odd:
+                got, wrong = ask(k, tool["name"], **{**need, field: value})
+                assert not wrong or got != f"Error executing tool {tool['name']}", (tool["name"], field, value)  # nothing after it = it crashed
+
+
+def test_a_crash_says_nothing(me, monkeypatch):
+    def broken(*a, **k):
+        raise RuntimeError("secret 123")
+    monkeypatch.setattr(wallets, "list_accounts", broken)
+    assert no(key_of(me), "accounts") == "Error executing tool accounts"
+
+
+def test_a_failed_change_leaves_nothing_behind(me, monkeypatch):
+    monkeypatch.setattr(schedules, "claim", lambda *a: 1 / 0)
+    no(key_of(me), "add_transaction", amount=5, name="coffee")
+    assert me.value("SELECT count(*) FROM tx WHERE user_id = :me") == 0
+    with tx(me.conn):  # and the lock is free again
+        pass
+
+
+def test_the_key_page_says_how_to_connect(conn, monkeypatch):
+    from .conftest import Browser
+    _, name = new_user(conn)
+    b = Browser(name)
+    assert "/mcp" in b.act("/settings/keys", name="ai", read="1").text
+    monkeypatch.setattr(get_settings(), "mcp", False)
+    assert "/mcp" not in b.act("/settings/keys", name="ai", read="1").text
