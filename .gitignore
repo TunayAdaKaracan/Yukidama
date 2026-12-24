@@ -1,0 +1,10 @@
+.venv/
+data/
+demo-data/
+my-plan-data/
+.env
+__pycache__/
+.pytest_cache/
+delete_later/
+*.bat
+patches/

@@ -1,0 +1,48 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, back_field, error_line, cat_options, account_options, currency_field, post with context %}
+{% block title %}{{ v.name or 'repeating payment' }} · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow form-panel">
+  <h1>{{ icon('repeat') }}{{ s.name if s else 'a repeating payment' }}</h1>
+  {% if s %}<p class="muted small">{{ s.every }}{% if total %} · {{ total|money }} {{ 'received' if s.kind == 'income' else 'paid' }} so far{% endif %}{% if s.paused_at %} · <b>paused</b>{% elif s.cancelled_at %} · <b>cancelled</b>{% endif %}</p>{% endif %}
+  {{ error_line(error) }}
+  <form method="post" action="/repeating/{{ v.id if s else 'new' }}" data-tx data-kind="{{ v.kind }}">{{ csrf_field() }}{{ back_field(back) }}
+    <div class="seg" role="radiogroup" aria-label="what is it?">
+      {% for k, ic in [('bill', 'bolt'), ('subscription', 'repeat'), ('income', 'coin'), ('transfer', 'move')] %}
+      <label><input type="radio" name="kind" value="{{ k }}"{{ ' checked' if v.kind == k }}{{ ' disabled' if s and v.kind != k and not (v.kind in ('bill', 'subscription') and k in ('bill', 'subscription')) }}><span>{{ icon(ic) }}{{ kinds[k] }}</span></label>{% endfor %}
+    </div>
+    <div class="two-col">
+      <label class="field"><span>name</span><input type="text" name="name" value="{{ v.name or '' }}" required maxlength="80" placeholder="rent, phone, salary…" {{ 'autofocus' if not s }}></label>
+      <label class="field"><span>amount</span><input type="text" name="amount" value="{{ v.amount or '' }}" inputmode="decimal" required></label>
+      {{ currency_field(currencies, v.currency, me.currency, v, 'currency') }}
+      <div class="field often"><span>how often</span><div class="row nowrap">every <input type="number" name="every_n" value="{{ v.every_n or 1 }}" min="1" max="100" aria-label="every how many" class="tiny-num"><select name="unit" aria-label="unit">{% for u in units %}<option value="{{ u }}"{{ ' selected' if v.unit == u }}>{{ u }}(s)</option>{% endfor %}</select></div></div>
+      <label class="field"><span>next payment on</span><input type="date" name="next_date" value="{{ v.next_date or '' }}"{{ ' required' if not s }}></label>
+      <label class="field"><span data-word="account">{{ 'from' if v.kind == 'transfer' else 'account' }}</span><select name="account_id">{{ account_options(accounts, v.account_id) }}</select></label>
+      <label class="field" data-for="transfer"><span>to</span><select name="to_account_id"{{ ' disabled' if v.kind != 'transfer' }}><option value="">pick one…</option>{{ account_options(accounts, v.to_account_id) }}</select></label>
+      <label class="field" data-for="bill subscription"><span>category</span><select name="category_id"{{ ' disabled' if v.kind not in ('bill', 'subscription') }}>{{ cat_options(expense, v.category_id) }}</select></label>
+      <label class="field" data-for="income"><span>category</span><select name="category_id"{{ ' disabled' if v.kind != 'income' }}>{{ cat_options(income, v.category_id) }}</select></label>
+      <label class="field" data-for="subscription"><span>free trial until (if any)</span><input type="date" name="trial_ends_on" value="{{ v.trial_ends_on or '' }}"></label>
+      <label class="field" data-for="subscription"><span>worth it?</span><select name="rating"><option value="">not sure yet</option>{% for n, w in [(5, 'love it'), (4, 'use it a lot'), (3, 'it\'s fine'), (2, 'barely use it'), (1, 'could go')] %}<option value="{{ n }}"{{ ' selected' if v.rating|string == n|string }}>{{ '🐾' * n }} {{ w }}</option>{% endfor %}</select></label>
+    </div>
+    <label class="check"><input type="checkbox" name="autopay" value="1"{{ ' checked' if v.autopay|string == '1' }}>it's paid automatically: mark it as paid for me on the day</label>
+    <label class="check"><input type="checkbox" name="is_estimate" value="1"{{ ' checked' if v.is_estimate|string == '1' }}>the amount changes every time, this is an estimate</label>
+    <details class="extra"{{ ' open' if v.ends_on or v.url or v.notes or v.bank_name or (v.shift and v.shift != 'none') }}><summary>more: end date, weekends, bank name, link, notes</summary>
+      <div class="two-col">
+        <label class="field"><span>last date (if it ends)</span><input type="date" name="ends_on" value="{{ v.ends_on or '' }}"></label>
+        <label class="field"><span>if it falls on a weekend</span><select name="shift">{% for k, n in [('none', 'keep the day'), ('before', 'the friday before'), ('after', 'the monday after')] %}<option value="{{ k }}"{{ ' selected' if v.shift == k }}>{{ n }}</option>{% endfor %}</select></label>
+      </div>
+      <label class="field"><span>in bank files it's called</span><input type="text" name="bank_name" value="{{ v.bank_name or '' }}" maxlength="120" placeholder="e.g. fondazione camplus"><small class="muted">rows of your bank's files with these words pay it, whatever the amount. Kutup fills this in when you link a row to it.</small></label>
+      <label class="field"><span>link (where to change or cancel it)</span><input type="url" name="url" value="{{ v.url or '' }}" placeholder="https://" maxlength="500"></label>
+      <label class="field"><span>notes</span><textarea name="notes" rows="2" maxlength="1000">{{ v.notes or '' }}</textarea></label></details>
+    {% if s %}<p class="small muted">changes apply from the next payment on. Older payments stay as they are.</p>{% endif %}
+    <div class="form-actions"><button class="btn btn-fox">save</button></div>
+  </form>
+  {% if s %}
+  {% if s.prices|length > 1 %}<details class="extra"><summary>how the price changed</summary><dl class="sum-list">{% for d, a in s.own_prices %}<dt>from {{ d|day(true) }}</dt><dd>{{ a|money(false, s.currency) }}</dd>{% endfor %}</dl></details>{% endif %}
+  <div class="below-form">
+    {% if s.cancelled_at %}{{ post('/repeating/' ~ s.id ~ '/restart', 'start it again', ic='play', back=back) }}
+    {% else %}{% if s.paused_at %}{{ post('/repeating/' ~ s.id ~ '/resume', 'resume', ic='play', back=back) }}{% else %}{{ post('/repeating/' ~ s.id ~ '/pause', 'pause', ic='pause', back=back) }}{% endif %}
+    {{ post('/repeating/' ~ s.id ~ '/cancel', 'I cancelled it', ic='x', back=back) }}{% endif %}
+    {{ post('/repeating/' ~ s.id ~ '/delete', 'delete', 'btn btn-plain btn-sm danger', 'trash', confirm='delete “' ~ s.name ~ '”? What you already paid stays in your transactions.', back='/repeating') }}</div>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, cat_options, cat_dot, insight_list with context %}{% import "partials/kutup.html" as kutup %}{% import "partials/charts.html" as charts with context %}
+{% block title %}charts · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top with-fox"><h1>{{ icon('chart') }}charts</h1>{% if sum_in or sum_out %}<span class="top-fox">{{ kutup.abacus(92) }}</span>{% endif %}<div class="row push"><a class="btn btn-plain btn-sm" href="/charts/review">month in review</a><a class="btn btn-plain btn-sm" href="/charts/year">year in review</a></div></div>
+<form class="panel filters range-row" method="get" action="/charts" data-auto>
+  <div class="seg" role="radiogroup" aria-label="range">{% for k, n in ranges.items() %}<label><input type="radio" name="range" value="{{ k }}"{{ ' checked' if r.key == k }}><span>{{ n }}</span></label>{% endfor %}</div>
+  {% if r.key == 'custom' %}<label>from <input type="month" name="from" value="{{ dates.from }}"></label><label>to <input type="month" name="to" value="{{ dates.to }}"></label>{% endif %}
+  <noscript><button class="btn btn-ice btn-sm">look</button></noscript><span class="muted small push">{{ r.name }}</span></form>
+{{ insight_list(insights) }}
+{% if not sum_in and not sum_out %}<section class="panel empty">{{ kutup.abacus(190) }}<p>there's nothing to show for this time yet.</p><a class="btn btn-fox" href="/add" data-dialog>{{ icon('plus') }}add something</a></section>{% else %}
+<div class="chart-grid">
+<section class="panel span"><h2>{{ icon('coin') }}income and spending</h2><p class="lead">{{ sum_in|money }} in, {{ sum_out|money }} out: <b>{{ (sum_in - sum_out)|abs|money }}</b> {{ 'kept' if sum_in >= sum_out else 'more out than in' }}.</p>
+{{ charts.columns(k.flow, 'income and spending per month') }}{{ charts.table(['month', 'came in', 'spent', 'kept'], tab(rows, 'in', 'out', 'kept')) }}</section>
+
+<section class="panel"><h2>{{ icon('grid') }}where it went</h2>
+<ul class="h-bars">{% for c in cats if c.amount > 0 %}<li><details><summary class="h-row"><span class="h-name">{{ c.cat.name if c.cat else 'no category yet' }}</span><span class="h-track"><i class="s-b" style="width: {{ (c.amount * 100 / biggest)|round(2) }}%"></i></span><b class="num">{{ c.amount|money }}</b><small class="h-extra">{{ c.share|round|int }}%{% if c.change is not none %}, {{ '+' if c.change > 0 }}{{ c.change }}% since the stretch before{% endif %}</small></summary>
+  <div class="h-parts">{% for x in c.parts %}<a href="/transactions?{{ where }}&category={{ x.cat.id }}"><span class="grow">{{ x.cat.name }}</span><span class="num">{{ x.amount|money }}</span></a>{% endfor %}<a href="/transactions?{{ where }}&{{ 'category=' ~ c.cat.id if c.cat else 'none=1' }}">see every one →</a></div></details></li>{% endfor %}</ul></section>
+
+<section class="panel"><h2>{{ icon('history') }}{{ last.month_name }}, day by day</h2>{% if k.running %}{{ charts.lines(k.running, 'spending adding up through the month') }}
+{{ charts.table(['day', last.month_name] + ([last.shift(-1).month_name] if run.last else []) + (['your average'] if run.usual else []), running_tab(run)) }}{% endif %}</section>
+
+{% if rivers %}<section class="panel span"><h2>{{ icon('move') }}where the money goes</h2><div class="rivers"><div class="river-names">{% for a in rivers.left %}<span style="top: {{ a.at|round(2) }}%">{{ a.name }}<small>{{ a.amount|money }}</small></span>{% endfor %}</div>
+<div class="river-map"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{% for l in rivers.links %}<path class="{{ 's-a' if l.kept else 's-b' }}" d="{{ l.d }}"/>{% endfor %}</svg>{% for a in rivers.left %}<i class="{{ 's-c' if a.kept else 's-a' }}" style="left: 0; top: {{ a.y|round(2) }}%; height: {{ a.h|round(2) }}%"></i>{% endfor %}{% for a in rivers.right %}<i class="{{ 's-a' if a.kept else 's-b' }}" style="right: 0; top: {{ a.y|round(2) }}%; height: {{ a.h|round(2) }}%"></i>{% endfor %}</div>
+<div class="river-names to">{% for a in rivers.right %}<span style="top: {{ a.at|round(2) }}%">{% if a.id %}<a href="/transactions?{{ where }}&category={{ a.id }}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}<small>{{ a.amount|money }}</small></span>{% endfor %}</div></div></section>{% endif %}
+
+<section class="panel"><h2>{{ icon('chart') }}one category over time</h2>{% if k.category %}<form method="get" action="/charts" data-auto class="row"><input type="hidden" name="range" value="{{ r.key }}">{% if r.key == 'custom' %}<input type="hidden" name="from" value="{{ dates.from }}"><input type="hidden" name="to" value="{{ dates.to }}">{% endif %}<select name="category" aria-label="category">{{ cat_options(all_cats, chosen, none) }}</select><noscript><button class="btn btn-ice btn-sm">look</button></noscript></form>
+{{ charts.columns(k.category, 'one category per month') }}{{ charts.table(['month', 'spent'], col_tab(k.category)) }}{% endif %}</section>
+
+<section class="panel"><h2>{{ icon('repeat') }}fixed and flexible costs</h2>{{ charts.columns(k.fixed, 'fixed and flexible costs per month') }}<p class="small muted">fixed = bills, subscriptions and installments. Flexible = everything else you spent.</p>{{ charts.table(['month', 'fixed', 'flexible'], tab(rows, 'fixed', 'free')) }}</section>
+
+{% if k.worth %}<section class="panel"><h2>{{ icon('jar') }}net worth</h2><p class="lead"><b>{{ worth_rows[-1].net|money }}</b> <span class="muted small">{{ (worth_rows[-1].net - worth_rows[0].net)|money(true) }} since {{ worth_rows[0].p.name }}</span></p>{{ charts.lines(k.worth, 'net worth at the end of each month') }}{{ charts.table(['month', 'you own', 'you owe', 'net worth'], tab(worth_rows, 'own', 'owe', 'net')) }}</section>{% endif %}
+{% if k.rate %}<section class="panel"><h2>{{ icon('snow') }}how much of your income you keep</h2><p class="lead"><b>{{ rate_rows[-1].rate }}%</b> <span class="muted small">of your income in {{ rate_rows[-1].p.name }}</span></p>{{ charts.lines(k.rate, 'share of income kept per month') }}
+<details class="numbers"><summary>as a table</summary><table class="admin-table"><tbody>{% for x in rate_rows %}<tr><td>{{ x.p.name }}</td><td class="num">{{ x.rate }}%</td></tr>{% endfor %}</tbody></table></details></section>{% endif %}
+
+<section class="panel"><h2>{{ icon('calendar') }}{{ last.name }}</h2><div class="heat">{% for h in heat %}{% if h is none %}<span></span>{% elif h.spent %}<a href="/transactions?start={{ h.date }}&amp;end={{ h.date }}" class="heat-day l{{ h.level }} {{ 'now' if h.today }}" title="{{ h.date|day }}: {{ me.show(h.spent) }}">{{ h.date.day }}</a>{% else %}<span class="heat-day l0 {{ 'now' if h.today }} {{ 'future' if h.future }}">{% if h.future %}{{ h.date.day }}{% else %}{{ icon('snow') }}{% endif %}</span>{% endif %}{% endfor %}</div><p class="small muted">darker = more spent.</p></section>
+{% for title, ic, items, key in [('who gets the most', 'cart', payees, 'q'), ('tags', 'sparkle', tags, 'tag')] if items %}<section class="panel"><h2>{{ icon(ic) }}{{ title }}</h2>{{ charts.bars(linked(items, where, key), items[0].amount) }}</section>{% endfor %}
+</div>{% endif %}
+{% endblock %}

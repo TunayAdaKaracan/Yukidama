@@ -1,0 +1,51 @@
+{
+  "copied": "copied! 🐾",
+  "konami": "it's snowing in the pantry! ❄",
+  "console_hello": "hi! the acorns are counted, don't even try ✧",
+  "footer": "made with ♡ and hot cocoa by a small arctic fox",
+  "mascot_lines": [
+    "one acorn at a time.",
+    "I hid some snacks for winter. somewhere.",
+    "small coins make big snowballs.",
+    "did you write down that coffee?",
+    "a warm den and a full shelf. that's all I need.",
+    "I counted it twice. it's all there ✧",
+    "saving is just hiding snacks from yourself."
+  ],
+  "night_coffee": "saved. Coffee, at this hour? 🌙",
+  "login": {
+    "title": "are you a friend of Kutup? 🦊",
+    "wrong": "Kutup doesn't recognise you.",
+    "limited": "too many tries. Kutup is taking a little break, try again in a few minutes."
+  },
+  "register": {
+    "title": "join the den ✧",
+    "closed": "the den is full right now",
+    "closed_text": "registrations are closed. Maybe they'll open again later!",
+    "invite": "this den is invite-only",
+    "invite_text": "ask someone who's already here for an invite link.",
+    "invite_used": "that invite link has been used up or has expired. Ask for a new one!"
+  },
+  "errors": {
+    "404_title": "this page rolled away in the snow ❄",
+    "404_text": "Kutup looked behind every snowball, but it's not here.",
+    "400_title": "that didn't look right",
+    "400_text": "go back, reload the page and try again.",
+    "500_title": "something fell off the shelf",
+    "500_text": "it's not your fault, and your numbers are safe. Kutup is on it.",
+    "home": "back home"
+  },
+  "offline": {
+    "title": "no tracks to follow in the snow",
+    "text": "there's no connection right now. Your numbers are safe at home, try again in a moment."
+  },
+  "empty": {
+    "transactions": "nothing written down here yet.",
+    "filtered": "Kutup sniffed around everywhere, but nothing matches.",
+    "month": "no repeating payments this month. Kutup is taking a nap.",
+    "all_paid": "all paid! Kutup is taking a nap. 🐾",
+    "bell": "nothing to ring about. Kutup is dozing next to the bell.",
+    "budgets": "no budgets yet. Set a monthly limit for a category, like 200 for food, and see how much of it is left.",
+    "trash": "the trash is empty. Squeaky clean ✧"
+  }
+}

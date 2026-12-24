@@ -1,0 +1,33 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, cat_dot, post with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}accounts · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('jar') }}accounts</h1><a class="btn btn-ice btn-sm push" href="/accounts/new" data-dialog>{{ icon('plus') }}add one</a></div>
+{% if accounts %}<section class="panel"><p class="lead">altogether <b>{{ worth|money }}</b>{% if owe %} <span class="muted small">({{ own|money }} yours, {{ owe|money }} owed{% if debt %}, {{ debt|money }} of it in <a href="/installments">installments</a>{% endif %})</span>{% endif %}</p></section>{% endif %}
+{% set fullest = (accounts|rejectattr('kind', 'in', ['credit_card', 'asset'])|map(attribute='balance')|list + [1])|max %}
+{% set groups = [accounts|rejectattr('kind', 'eq', 'credit_card')|list, accounts|selectattr('kind', 'eq', 'credit_card')|list] %}
+{% for group in groups if group %}
+{% if loop.index == 2 or (loop.first and not groups[0]) %}<h2 class="cards-head">{{ icon('card') }}credit cards</h2>{% endif %}
+<div class="cards wide-cards">
+{% for a in group %}
+<section class="panel wallet c-{{ a.color }}">
+  <div class="row wallet-top">{% if a.kind == 'credit_card' %}{{ kutup.eared_card(58) }}{% elif a.kind == 'asset' %}{{ cat_dot(icons[a.kind], a.color) }}{% else %}{{ kutup.jar(([a.balance * 100 / fullest, 8]|max) if a.balance > 0 else 0, 46) }}{% endif %}<div class="grow"><b class="sub-name"><a href="/transactions?account={{ a.id }}&all=1">{{ a.name }}</a></b><span class="small muted">{{ kinds[a.kind] }}{% if a.is_everyday %} · everyday{% endif %}{% if a.purpose == 'own' %} · just for me{% endif %}{% if a.part_of %} · part of {{ names[a.part_of] }}{% endif %}{% if not a.in_net_worth %} · not in the total{% endif %}</span></div>
+    <a class="icon-btn" href="/accounts/{{ a.id }}" data-dialog aria-label="change {{ a.name }}">{{ icon('pencil') }}</a></div>
+  <p class="wallet-amount {{ 'late' if a.balance < 0 and a.kind != 'credit_card' }}">{{ a.own|money(false, a.currency) }}{% if a.foreign %} <small class="muted">about {{ a.balance|money }}</small>{% endif %}</p>
+  {% if a.id in inside %}<p class="small muted">your bank shows {{ inside[a.id]|money(false, a.currency) }}, because the pockets inside are part of it.</p>{% endif %}
+  {% if a.kind == 'credit_card' %}{% set c = cards[a.id] %}
+  {% if a.credit_limit %}<div class="rule-bar c-fox"><span style="width: {{ [(c.owed + c.coming) * 100 / a.credit_limit, 100]|min|round(1) }}%"></span></div><p class="small muted">{{ c.free|money }} of {{ a.credit_limit|money }} free</p>{% endif %}
+  <dl class="sum-list small">{% if c.bill %}<dt><a href="/month/{{ c.bill.id }}" data-dialog>this bill</a> <small>{{ 'was due' if c.bill.late else 'due' }} {{ c.bill.due_on|day }}</small></dt><dd class="{{ 'late' if c.bill.late }}">{{ c.bill.left|money }}</dd>{% endif %}
+  {% if c.next %}<dt>next bill, so far <small>closes {{ c.next.closes|day }}, due {{ c.next.due|day }}</small></dt><dd>{{ c.next.so_far|money }}</dd>{% endif %}
+  {% if c.coming %}<dt><a href="/installments">installments still to come</a></dt><dd>{{ c.coming|money }}</dd>{% endif %}</dl>
+  {% if not c.next %}<p class="small muted"><a href="/accounts/{{ a.id }}" data-dialog>add the day its statement closes</a>, and Kutup works out each bill.</p>{% endif %}
+  {% if a.balance < 0 %}<p><a class="btn btn-plain btn-sm" href="/add?kind=transfer&to={{ a.id }}&back=/accounts" data-dialog>pay it off</a></p>{% endif %}{% endif %}
+  <div class="row between nowrap wallet-foot">{% if a.part_of %}<span class="small muted">to correct it, use {{ names[a.part_of] }}</span>{% else %}<details class="check-balance"><summary>balance doesn't match?</summary>
+    <form method="post" action="/accounts/{{ a.id }}/check" class="row">{{ csrf_field() }}<input type="text" name="real" inputmode="decimal" placeholder="{{ 'I owe' if a.kind == 'credit_card' else 'the real balance' }}" aria-label="the real balance" size="10" required><button class="btn btn-mint btn-sm">correct it</button></form></details>{% endif %}
+    {% if group|length > 1 %}<span class="row nowrap push">{% if not loop.first %}{{ post('/accounts/' ~ a.id ~ '/up', '', 'icon-btn turn', 'arrow-left', title='move ' ~ a.name ~ ' up') }}{% endif %}{% if not loop.last %}{{ post('/accounts/' ~ a.id ~ '/down', '', 'icon-btn turn', 'arrow-right', title='move ' ~ a.name ~ ' down') }}{% endif %}</span>{% endif %}</div>
+</section>{% endfor %}
+</div>
+{% endfor %}
+{% if not accounts %}<section class="panel empty">{{ kutup.shelf(170) }}<p>where is your money? A bank account, some cash, a savings jar…</p><a class="btn btn-fox" href="/accounts/new" data-dialog>{{ icon('plus') }}add the first one</a></section>{% endif %}
+{% if away %}<details class="panel archive"><summary>put away ({{ away|length }})</summary><ul class="wallet-lines">{% for a in away %}<li>{{ cat_dot(icons[a.kind], a.color) }}<a class="grow" href="/transactions?account={{ a.id }}&all=1">{{ a.name }}</a><b class="num">{{ a.own|money(false, a.currency) }}</b>{{ post('/accounts/' ~ a.id ~ '/bring-back', 'bring back') }}</li>{% endfor %}</ul></details>{% endif %}
+{% endblock %}

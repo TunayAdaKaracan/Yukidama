@@ -1,0 +1,11 @@
+.venv
+data
+demo-data
+my-plan-data
+tests
+**/__pycache__
+.pytest_cache
+.env
+.git
+*.md
+delete_later

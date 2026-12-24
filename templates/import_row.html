@@ -1,0 +1,24 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, cat_options, error_line with context %}
+{% block title %}one row · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow form-panel"><h1>{{ icon('pencil') }}{{ r.name }}</h1>
+  <p class="muted small">{{ r.day|day(true) }} · <b class="num {{ 'plus' if r.amount > 0 }}">{{ r.amount|money(true, acc.currency) }}</b>{% if r.text != r.name %} · the bank wrote “{{ r.text }}”{% endif %}</p>
+  {{ error_line(error) }}
+  <form method="post" action="/import/{{ b.id }}/row/{{ r.line }}">{{ csrf_field() }}
+    <label class="field"><span>name</span><input type="text" name="name" value="{{ v.name or '' }}" maxlength="80" placeholder="{{ r.text[:80] }}"></label>
+    <label class="field"><span>what is it?</span><select name="use">
+      <option value="new"{{ ' selected' if v.use == 'new' }}>new {{ 'income' if r.kind == 'income' else 'spending' }}</option>
+      {% if payments %}<optgroup label="it pays a repeating payment">{% for o in payments %}<option value="occ:{{ o.id }}"{{ ' selected' if v.use == 'occ:' ~ o.id }}>{{ o.name }} · due {{ o.due_on|day }} · {{ o.left|money }}</option>{% endfor %}</optgroup>{% endif %}
+      {% if plans %}<optgroup label="an earlier payment of">{% for p in plans %}<option value="plan:{{ p.id }}"{{ ' selected' if v.use == 'plan:' ~ p.id }}>{{ p.name }}</option>{% endfor %}</optgroup>{% endif %}
+      {% if accounts %}<optgroup label="a move between your accounts">{% for a in accounts %}<option value="to:{{ a.id }}"{{ ' selected' if v.use == 'to:' ~ a.id }}>{{ 'to' if r.amount < 0 else 'from' }} {{ a.name }}</option>{% endfor %}</optgroup>{% endif %}
+    </select></label>
+    <p class="small muted">linked to a repeating payment, it ticks that payment off with the bank's amount, so nothing is counted twice. Kutup remembers the name: other rows called “{{ r.text[:40] }}” pay it too, here and in your next files. A move is neither spending nor income.</p>
+    <label class="field"><span>category <small class="muted">(for new {{ 'income' if r.kind == 'income' else 'spending' }})</small></span><select name="category_id">{{ cat_options(categories, v.category_id) }}</select></label>
+    <label class="check"><input type="checkbox" name="all" value="1"{{ ' checked' if v.all }}>{% if same %}use this category for the {{ same }} other {{ 'row' if same == 1 else 'rows' }} named “{{ v.name or r.name }}” too{% else %}use this category for every row of this name{% endif %}</label>
+    <label class="check"><input type="checkbox" name="rule" value="1"{{ ' checked' if v.rule }}>and remember it for the next files (makes a rule)</label>
+    <div class="form-actions"><button class="btn btn-fox">save</button>{% if r.edited %}<button class="btn btn-plain btn-sm" name="forget" value="1" formnovalidate>undo my changes</button>{% endif %}</div>
+  </form>
+  {% if not r.other and r.state != 'tick' %}<div class="below-form"><a class="btn btn-plain btn-sm" href="/repeating/new?kind={{ 'income' if r.kind == 'income' else 'bill' }}&name={{ (v.name or r.name)|urlencode }}&amount={{ typed|urlencode }}&next_date={{ r.day.isoformat() }}&account_id={{ acc.id }}{{ '&category_id=' ~ r.category_id if r.category_id }}&bank_name={{ r.text[:120]|urlencode }}&back={{ ('/import/' ~ b.id)|urlencode }}" data-dialog>{{ icon('repeat') }}it repeats: make it a repeating payment</a></div>{% endif %}
+</section>
+{% endblock %}

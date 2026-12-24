@@ -1,0 +1,27 @@
+{% extends layout %}
+{% from "partials/macros.html" import error_line with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}join · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel login-box">
+  {% if not open %}
+  {{ kutup.den(210) }}
+  {% if mode == 'invite' %}<h1>{{ t('register.invite') }}</h1><p class="muted">{{ t('register.invite_used') if invite else t('register.invite_text') }}</p>
+  {% else %}<h1>{{ t('register.closed') }}</h1><p class="muted">{{ t('register.closed_text') }}</p>{% endif %}
+  <a class="btn btn-fox" href="/login">log in instead</a>
+  {% else %}
+  {{ kutup.shelf(190, 'happy', False) }}
+  <h1>{{ t('register.title') }}</h1>
+  {{ error_line(error) }}
+  <form method="post" action="/register" class="login-form">
+    <input type="hidden" name="invite" value="{{ invite }}">
+    <div class="sr" aria-hidden="true"><label>leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+    <label class="field"><span>username</span><input type="text" name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="off" required maxlength="32" autofocus></label>
+    <label class="field"><span>password (8+ characters)</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+    <label class="field"><span>password again</span><input type="password" name="again" autocomplete="new-password" minlength="8" required></label>
+    <button class="btn btn-fox">make my account</button>
+  </form>
+  <p class="small muted">your numbers are only shown to you, not even to admins. Whoever runs this server could still read its files, so join where you trust them.</p>
+  <p class="small muted">already have an account? <a href="/login">log in</a></p>
+  {% endif %}
+</section>
+{% endblock %}

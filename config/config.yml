@@ -1,0 +1,61 @@
+# ✧ Yukidama configuration ✧
+#
+# Edit this file, then restart the app (docker compose restart).
+# Most of it can also be changed live in admin → site; a value saved there wins over this file.
+# Any setting can be overridden by an environment variable named after it (section prefix included: BACKUP_KEEP=14).
+# Secrets don't go here: SECRET_KEY and the owner account live in .env.
+
+server:
+  host: 0.0.0.0
+  # With Docker, also change the port mapping in docker-compose.yml.
+  port: 8000
+  # Which proxies may set X-Forwarded-For. Avoid "*": anyone reaching the port directly could fake their address.
+  trusted_proxies: "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
+
+site:
+  # Public address, no slash at the end. Invite and password links use it.
+  base_url: http://localhost:8000
+  title: "Yukidama"
+  tagline: "a cozy winter pantry for your money"
+  # Who can make an account: closed | invite | open. This is only the starting point: use the switch in admin.
+  registration: closed
+  # Nobody can sign up once there are this many accounts. 0 = no limit.
+  max_accounts: 0
+  # For times on the admin pages, and the default for new people.
+  timezone: Europe/Rome
+  # true when the site is served over HTTPS (it should be).
+  secure_cookies: false
+  paw_cursor: true
+  # Where the source code of THIS copy lives; the footer links to it. Yukidama is AGPL-3.0: the people using your
+  # site must be able to get the code it runs. With a fork or a changed copy, set this to your own repository.
+  repository: https://github.com/TunayAdaKaracan/yukidama
+
+defaults:
+  # What new people start with. They can pick something else.
+  currency: EUR
+  number_format: eu   # eu = 1.234,56 · us = 1,234.56
+
+trash:
+  days: 30
+
+backups:
+  # A snapshot of the database in data/backups/ once a day.
+  auto: true
+  keep: 7
+
+rates:
+  # Exchange rates from the European Central Bank, once a day, only when someone uses a second currency.
+  auto: true
+
+notify:
+  # Where people may send their own reminders besides browser notifications. Commas between; add your own ntfy server here.
+  ntfy_servers: https://ntfy.sh
+
+eggs:
+  mascot: true
+  konami: true
+  console: true
+  night_owl: true
+
+storage:
+  data_dir: data

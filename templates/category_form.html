@@ -1,0 +1,17 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, error_line, cat_options with context %}
+{% block title %}{{ v.name or 'new category' }} · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow form-panel"><h1>{{ icon('grid') }}{{ v.name if v.id else ('a new kind of income' if v.kind == 'income' else 'a new category') }}</h1>
+  {{ error_line(error) }}
+  <form method="post" action="/categories/{{ v.id or 'new' }}">{{ csrf_field() }}<input type="hidden" name="kind" value="{{ v.kind }}">
+    <div class="two-col"><label class="field"><span>name</span><input type="text" name="name" value="{{ v.name or '' }}" maxlength="40" required {{ 'autofocus' if not v.id }}></label>
+    <label class="field"><span>inside</span><select name="parent_id">{{ cat_options(parents, v.parent_id, 'nothing, on its own') }}</select></label></div>
+    {% if v.kind != 'income' %}<label class="field"><span>is it…</span><select name="type"><option value="">not sorted</option>{% for k, n in types.items() %}<option value="{{ k }}"{{ ' selected' if v.type == k }}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
+    <div class="field"><span>colour</span><div class="swatches">{% for c in colors %}<label class="c-{{ c }}"><input type="radio" name="color" value="{{ c }}" aria-label="{{ c }}"{{ ' checked' if v.color == c }}></label>{% endfor %}</div></div>
+    <div class="field"><span>picture</span><div class="icon-picks">{% for i in icons %}<label><input type="radio" name="icon" value="{{ i }}" aria-label="{{ i }}"{{ ' checked' if v.icon == i }}><span>{{ icon(i) }}</span></label>{% endfor %}</div></div>
+    <div class="form-actions"><button class="btn btn-fox">save</button></div></form>
+  {% if v.id %}<details class="extra"><summary>delete it</summary><form method="post" action="/categories/{{ v.id }}/delete">{{ csrf_field() }}
+    <label class="field"><span>and its entries go to</span><select name="move_to">{{ cat_options(others, empty='no category') }}</select></label><div class="form-actions"><button class="btn btn-pink btn-sm">{{ icon('trash') }}delete</button></div></form></details>{% endif %}
+</section>
+{% endblock %}

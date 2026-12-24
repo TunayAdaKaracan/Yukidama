@@ -1,0 +1,44 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, post with context %}
+{% block title %}reminders · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('bell') }}reminders</h1><a class="btn btn-plain btn-sm push" href="/settings">{{ icon('gear') }}settings</a></div>
+<div class="two-rows">
+<form class="panel" method="post" action="/settings/reminders"><h2>{{ icon('sparkle') }}ring the bell when…</h2>{{ csrf_field() }}
+  {% for k, n in kinds.items() %}<label class="check"><input type="checkbox" name="kind" value="{{ k }}"{{ ' checked' if k not in o.off }}>{{ icon(icons[k], 'tiny') }} {{ n }}</label>{% endfor %}
+  <div class="two-col"><label class="field"><span>how many days before a payment?</span><input type="number" name="days" min="0" max="14" value="{{ o.days }}" required></label>
+  <label class="field"><span>warn me when I'd have less than</span><input type="text" name="low" inputmode="decimal" value="{{ o.low|typed if o.low }}" placeholder="0"></label></div>
+  <h3>and once a day, as a message</h3>
+  <label class="field"><span>at</span><select name="hour">{% for h in range(24) %}<option value="{{ h }}"{{ ' selected' if h == o.hour }}>{{ '%02d:00'|format(h) }}</option>{% endfor %}</select></label>
+  <label class="check"><input type="checkbox" name="amounts" value="1"{{ ' checked' if o.amounts }}>put amounts in the messages</label>
+  <p class="small muted">if you leave this off, messages only say what is due, not how much.</p>
+  <div class="form-actions"><button class="btn btn-fox">save</button></div></form>
+<section class="panel" id="browser"><h2>{{ icon('bell') }}notifications in this browser</h2>
+  <p>once a day at the hour above, a little message on this computer or phone, even when Yukidama is closed. Chrome, Edge, Firefox and Safari can do it; on an iPhone, add Yukidama to the home screen first.</p>
+  {% if push_key %}<div class="row" data-push data-key="{{ push_key }}" data-known="{{ devices|map(attribute='endpoint_hash')|join(' ') }}">
+    <button type="button" class="btn btn-fox btn-sm" data-push-on hidden>{{ icon('bell') }}turn them on here</button>
+    <button type="button" class="btn btn-plain btn-sm" data-push-off hidden>turn them off here</button>
+    <span class="small muted" data-push-state>checking this browser…</span></div>
+  {% else %}<p class="form-error">whoever runs this site has to set a SECRET_KEY first.</p>{% endif %}
+  {% if devices %}<ul class="device-list">{% for d in devices %}<li><span>{{ icon('phone', 'tiny') }} {{ d.name or 'a browser' }} <span class="small muted">since {{ d.created_at[:10]|day }}</span></span>
+    {% if d.last_error %}<span class="form-error small">{{ d.last_error }}</span>{% endif %}{{ post('/settings/reminders/browser/' ~ d.id ~ '/off', 'remove', 'linkish small') }}</li>{% endfor %}</ul>{% endif %}
+  <p class="small muted">it travels through the browser's own push service (Google's, for Chrome), locked so that only your browser can read it.</p>
+  <h3 id="where" class="sub-head">or with ntfy</h3>
+  <p class="small muted">optional. ntfy is an app that shows messages sent to a topic. Anyone who knows the topic's name can read it, so pick a long one.</p>
+  {% set k, hint = 'ntfy', (servers or ['https://ntfy.sh'])[0] ~ '/something-hard-to-guess' %}
+  <form method="post" action="/settings/reminders/channel" class="channel">{{ csrf_field() }}<input type="hidden" name="kind" value="{{ k }}">
+    <label class="field"><span>ntfy topic{% if channels[k] %} <span class="plus">✓ set</span>{% endif %}</span><input type="text" name="url" autocomplete="off" placeholder="{{ 'saved. Type a new one to replace it' if channels[k] else hint }}" maxlength="400"></label>
+    {% if channels[k] and channels[k].last_error %}<p class="form-error">{{ channels[k].last_error }}</p>{% endif %}
+    <div class="row"><button class="btn btn-ice btn-sm">{{ 'replace' if channels[k] else 'save' }}</button></div></form>
+  {% if channels[k] %}<form method="post" action="/settings/reminders/channel">{{ csrf_field() }}<input type="hidden" name="kind" value="{{ k }}"><button class="linkish small"><u>stop using ntfy</u></button></form>{% endif %}
+  {% if channels or devices %}<div class="form-actions test-row">{{ post('/settings/reminders/test', 'send a test', 'btn btn-mint btn-sm', 'bell') }}</div>{% endif %}
+</section>
+<section class="panel" id="calendar"><h2>{{ icon('calendar') }}in your calendar</h2>
+  {% if link %}<p>in your calendar app, choose “subscribe” or “add by URL” and paste this. Kutup only shows it once.</p><div class="row nowrap"><input type="text" class="grow mono-input" readonly value="{{ link }}" data-select-all aria-label="the calendar address"><button type="button" class="btn btn-fox btn-sm" data-copy="{{ link }}">{{ icon('copy') }}copy</button></div>
+  {% else %}<p>see your payments in Google Calendar, Apple Calendar or Thunderbird. Kutup gives you a private address to add there.{% if calendar %} <b>You have one{{ ', with amounts' if calendar.amounts }}.</b>{% endif %}</p>{% endif %}
+  <form method="post" action="/settings/reminders/calendar">{{ csrf_field() }}<label class="check"><input type="checkbox" name="amounts" value="1"{{ ' checked' if calendar and calendar.amounts }}>with amounts</label>
+    <div class="row"><button class="btn btn-ice btn-sm">{{ 'make a new address' if calendar else 'make an address' }}</button>{% if calendar %}<button class="btn btn-plain btn-sm" name="remove" value="1">switch it off</button>{% endif %}</div></form>
+  {% if calendar %}<p class="small muted">if you make a new address, the old one stops working.</p>{% endif %}</section>
+<section class="panel" id="phone"><h2>{{ icon('phone') }}on your phone</h2><p>Yukidama can sit on your home screen like an app. On Android: browser menu → “install app”. On iPhone: share → “add to home screen”.</p><p class="small muted">it needs a connection: your numbers are never stored on the phone.</p></section>
+</div>
+{% endblock %}

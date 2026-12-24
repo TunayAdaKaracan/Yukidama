@@ -1,0 +1,17 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, cat_options, account_options, error_line, tx_row, post with context %}
+{% block title %}rule · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow form-panel"><h1>{{ icon('bulb') }}{{ 'a rule' if r else 'a new rule' }}</h1>{{ error_line(error) }}
+  <form method="post" action="/rules/{{ r.id if r else 'new' }}">{{ csrf_field() }}
+    <label class="field"><span>when the name contains</span><input type="text" name="text" value="{{ v.text or '' }}" maxlength="80" required placeholder="migros" {{ 'autofocus' if not v.text }}></label>
+    <label class="field"><span>put it in</span><select name="category_id">{{ cat_options(categories, v.category_id) }}</select></label>
+    <details class="extra"{{ ' open' if v.rename or v.other_account_id }}><summary>only for bank files</summary><div class="two-col">
+      <label class="field"><span>write the name as</span><input type="text" name="rename" value="{{ v.rename or '' }}" maxlength="80" placeholder="Migros"></label>
+      <label class="field"><span>or: it's a transfer with</span><select name="other_account_id"><option value="">no, it isn't</option>{{ account_options(accounts, v.other_account_id) }}</select></label></div></details>
+    {% if hits %}<h2>{{ 'also this one?' if hits|length == 1 else 'also these ' ~ hits|length ~ '?' }}</h2><p class="small muted">already written down, without a category. Untick what doesn't belong.</p>
+    <ul class="tx-list pick-list">{% for t in hits %}<li class="tx-row"><label class="tx-link"><input type="checkbox" name="apply" value="{{ t.id }}" checked><span class="tx-main"><b>{{ t.title }}</b><span class="tx-sub"><span>{{ t.date|day }}</span></span></span><span class="tx-amount">{{ t.amount|money }}</span></label></li>{% endfor %}</ul>{% endif %}
+    <div class="form-actions"><button class="btn btn-fox">save</button></div></form>
+  {% if r %}<div class="below-form">{{ post('/rules/' ~ r.id ~ '/delete', 'delete', 'btn btn-plain btn-sm danger', 'trash') }}</div>{% endif %}
+</section>
+{% endblock %}

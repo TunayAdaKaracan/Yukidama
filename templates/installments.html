@@ -1,0 +1,21 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, cat_dot, paws with context %}{% import "partials/kutup.html" as kutup %}{% import "partials/charts.html" as charts with context %}
+{% block title %}installments · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('steps') }}installments</h1><div class="row push"><a class="btn btn-plain btn-sm" href="/installments/new?kind=loan" data-dialog>{{ icon('plus') }}a loan</a><a class="btn btn-ice btn-sm" href="/installments/new" data-dialog>{{ icon('plus') }}pay monthly</a></div></div>
+{% if live %}
+<section class="panel"><p class="lead"><b>{{ monthly|money }}</b> a month, <b>{{ left|money }}</b> still to pay{% if debt != left %} <span class="muted small">({{ debt|money }} without future interest)</span>{% endif %}.</p></section>
+<div class="cards wide-cards">
+{% for p in live %}<a class="panel sub-card" href="/installments/{{ p.id }}" data-dialog>
+  <span class="row nowrap">{{ cat_dot(p.icon or ('bank' if p.kind == 'loan' else 'steps'), p.color or 'lav') }}<b class="sub-name grow">{{ p.name }}</b><span class="mini-badge">{{ p.done }} of {{ p.total_count }}</span></span>
+  {{ paws(p.done, p.total_count) }}
+  <span class="sub-price">{{ p.next.left|money }} <small>{{ 'was due' if p.next.late else 'next' }} {{ p.next.due_on|day }}</small></span>
+  <span class="small muted">{{ p.left|money }} left · last one {{ p.ends|day(true) }}</span></a>{% endfor %}
+</div>
+<section class="panel"><h2>{{ icon('chart') }}already promised</h2><p class="small muted">how much of each coming month already goes to installments, bills and subscriptions.</p>
+{{ charts.columns(chart, 'fixed costs of the next twelve months') }}
+{% if chart.ends %}<p class="small">{% for r in chart.ends %}{{ r.p.month_name }}: the last payment for {{ r.ends|join(', ') }} ✧{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{{ charts.table(['month', 'installments and loans', 'other fixed costs'], col_tab(chart)) }}</section>
+{% else %}<section class="panel empty">{{ kutup.shelf(170) }}<p>nothing to pay off ✧</p><p class="muted small">bought something in 6 or 12 payments? Add it once, and Kutup shows each payment in its month.</p><a class="btn btn-fox" href="/installments/new" data-dialog>{{ icon('plus') }}add one</a></section>{% endif %}
+{% if done %}<details class="panel archive"><summary>all paid ({{ done|length }})</summary><ul class="tx-list">{% for p in done %}<li class="tx-row faded"><a class="tx-link" href="/installments/{{ p.id }}" data-dialog><span class="tx-main"><b>{{ p.name }}</b><span class="tx-sub"><span>{{ 'closed ' ~ (p.cancelled_at|day(true)) if p.cancelled_at else p.total_count ~ ' payments' }}</span></span></span><span class="tx-amount">{{ p.total|money }}</span></a></li>{% endfor %}</ul></details>{% endif %}
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, error_line with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}welcome · {{ settings.title }}{% endblock %}
+{% block content %}
+<form method="post" class="panel narrow welcome">
+  {{ csrf_field() }}
+  {{ kutup.shelf(200, 'happy', False) }}
+  <h1>welcome to the pantry ✧</h1>
+  <p class="muted center">four small things and Kutup can start. All of it can change later.</p>
+  {{ error_line(error) }}
+  {% if not has_accounts %}<p class="small muted center">coming from another Yukidama? <a href="/import">bring your data along</a></p>{% endif %}
+  {% set picked = ticked or [] %}
+  <h2>{{ icon('coin') }}how you count</h2>
+  <div class="three-col">
+    <label class="field"><span>currency</span><select name="currency"{{ ' disabled' if has_accounts }}>{% for c, (s, _) in currencies.items() %}<option value="{{ c }}"{{ ' selected' if c == (v.currency or me.currency) }}>{{ c }} ({{ s }})</option>{% endfor %}</select></label>
+    <label class="field"><span>numbers look like</span><select name="number_format"><option value="eu">1.234,56</option><option value="us"{{ ' selected' if (v.number_format or me.fmt) == 'us' }}>1,234.56</option></select></label>
+    <label class="field"><span>your month starts on day</span><input type="number" name="month_start_day" min="1" max="28" value="{{ v.month_start_day or me.start_day }}"></label>
+  </div>
+  <p class="small muted">leave it at 1, unless you'd rather count your months from payday.</p>
+  {% if not has_accounts %}
+  <h2>{{ icon('bank') }}your main account</h2>
+  <div class="two-col">
+    <label class="field"><span>name</span><input type="text" name="name" value="{{ v.name if v.name is defined else 'my bank' }}" maxlength="60"></label>
+    <label class="field"><span>what's in it right now</span><input type="text" name="opening_balance" inputmode="decimal" value="{{ v.opening_balance or '' }}" placeholder="0"></label>
+  </div>
+  <p class="small muted">cash, savings and cards can come later, under accounts.</p>
+  {% endif %}
+  <h2>{{ icon('grid') }}categories to start with</h2>
+  <p class="small muted">only the ones you tick are added.</p>
+  <div class="tick-chips">
+    {% for name, ic, color, _ in starter %}<label class="tick-chip c-{{ color }}"><input type="checkbox" name="starter" value="{{ name }}"{{ ' checked' if name in picked }}>{{ icon(ic) }}{{ name }}</label>{% endfor %}
+    {% for name, ic, color in starter_income %}<label class="tick-chip c-{{ color }}"><input type="checkbox" name="starter" value="{{ name }}"{{ ' checked' if name in picked }}>{{ icon(ic) }}{{ name }}</label>{% endfor %}
+  </div>
+  <button type="button" class="linkish small" data-tick-all hidden><u>tick them all</u></button>
+  <div class="form-actions"><button class="btn btn-plain" name="skip" value="1" formnovalidate>skip</button><button class="btn btn-fox">let's go</button></div>
+</form>
+{% endblock %}

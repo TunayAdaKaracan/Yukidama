@@ -1,0 +1,12 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, post with context %}
+{% block title %}{{ tx.title }} · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow form-panel">
+  <h1>{{ icon('trash' if tx.deleted_at else 'check') }}{{ tx.title }}</h1>
+  <p class="big">{{ (-tx.amount if tx.kind == 'expense' else tx.amount)|money(true) }}{% if tx.from_amount is not none %} <small class="muted">({{ tx.from_amount|money(true, tx.account.currency) }})</small>{% endif %}</p>
+  <p class="muted">{{ tx.date|day(true) }} · {{ tx.account.name }}{% if tx.to_account %} → {{ tx.to_account.name }}{% endif %}{% if tx.note %} · {{ tx.note }}{% endif %}</p>
+  {% if tx.kind == 'adjustment' and not tx.deleted_at %}<p>a balance check found this difference. It isn't counted as spending or income.</p>{% endif %}
+  <div class="form-actions">{% if tx.deleted_at %}{{ post('/transactions/' ~ tx.id ~ '/restore', 'bring it back', 'btn btn-fox', 'restore') }}{% else %}{{ post('/transactions/' ~ tx.id ~ '/trash', 'to the trash', 'btn btn-plain', 'trash', back=back) }}{% endif %}</div>
+</section>
+{% endblock %}

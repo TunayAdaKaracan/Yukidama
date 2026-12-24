@@ -1,0 +1,49 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, cat_dot, cat_options, error_line, post with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}check the file · {{ settings.title }}{% endblock %}
+{% macro pick(name, label, need=False) %}<label class="field"><span>{{ label }}</span><select name="{{ name }}"><option value="">{{ 'pick one…' if need else 'not in there' }}</option>{% for i, n, eg in columns %}<option value="{{ i }}"{{ ' selected' if m[name] is not none and m[name] == i }}>{{ n }}{{ ' (' ~ eg ~ ')' if eg }}</option>{% endfor %}</select></label>{% endmacro %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('search') }}{{ b.name }}</h1><p class="muted small">for {{ acc.name }}</p><a class="btn btn-plain btn-sm push" href="/import">another file</a></div>
+{{ error_line(error) }}
+<details class="panel columns"{{ ' open' if error or not count.new + count.tick }}><summary>{{ icon('grid') }}which column is what?</summary>
+  <form method="post" action="/import/{{ b.id }}/columns">{{ csrf_field() }}<div class="three-col">
+    {{ pick('date', 'date', True) }}{{ pick('amount', 'amount') }}{{ pick('name', 'name') }}{{ pick('out', 'money out (if it\'s separate)') }}{{ pick('in', 'money in (if it\'s separate)') }}{{ pick('note', 'a second description') }}
+    <label class="field"><span>how dates are written</span><select name="order">{% for k, n in orders.items() %}<option value="{{ k }}"{{ ' selected' if m.order == k }}>{{ n }}</option>{% endfor %}</select></label></div>
+    <label class="check"><input type="checkbox" name="header" value="1"{{ ' checked' if m.header }}>the first line has the names of the columns</label>
+    <label class="check"><input type="checkbox" name="flip" value="1"{{ ' checked' if m.flip }}>plus and minus are the wrong way round (some cards write spending as plus)</label>
+    <div class="form-actions"><button class="btn btn-ice btn-sm">look again</button></div></form>
+  <p class="small muted">you only do this once: Kutup remembers it for this bank.</p></details>
+{% if rows %}
+{% if offers %}<section class="panel repeat-offers"><h2>{{ icon('repeat') }}do these repeat?</h2>
+  <p class="small muted">Kutup found names in this file paid at a steady rhythm. Say yes and it becomes a repeating payment right here: its rows in the file are added as its past payments, and it's expected again from the next date on.</p>
+  {% for o in offers %}<form class="repeat-offer" method="post" action="/import/{{ b.id }}/repeat">{{ csrf_field() }}<input type="hidden" name="key" value="{{ o.key }}">
+    <div class="ro-top"><input type="text" name="name" value="{{ o.name }}" maxlength="80" aria-label="name" class="ro-name"><b class="num {{ 'plus' if o.kind == 'income' }}">{{ o.amount|money(false, acc.currency) }}</b>
+      <span class="small muted">every {{ o.unit }} · {{ o.n }} times in this file, {{ o.first|day(true) }} to {{ o.last|day(true) }}</span></div>
+    <div class="ro-pick"><select name="kind" aria-label="what kind">{% if o.kind == 'income' %}<option value="income">income</option>{% else %}<option value="subscription">a subscription</option><option value="bill">a bill</option>{% endif %}</select>
+      <select name="category_id" aria-label="category">{{ cat_options(income if o.kind == 'income' else expense, o.category_id) }}</select>
+      <label class="check"><input type="checkbox" name="live" value="1"{{ ' checked' if o.live }}>it still runs</label>
+      <label class="check"><input type="checkbox" name="autopay" value="1" checked>paid automatically</label>
+      <span class="row push"><button class="btn btn-plain btn-sm" name="no" value="1" formnovalidate>no, it doesn't</button><button class="btn btn-mint btn-sm">{{ icon('check') }}yes, add it</button></span></div>
+    {% if not o.live %}<p class="small muted">the last one was a while ago. Untick “it still runs” to keep only the history.</p>{% endif %}
+  </form>{% endfor %}</section>{% endif %}
+{% set unsorted = groups|selectattr('category_id', 'none')|list %}
+{% if groups %}<details class="panel name-sort"{{ ' open' if unsorted|length >= 3 }}><summary>{{ icon('grid') }}sort by name <span class="muted small">{{ groups|length }} {{ 'name' if groups|length == 1 else 'names' }}{% if unsorted %}, {{ unsorted|length }} without a category{% endif %}</span></summary>
+  <p class="small muted">a category for every row of a name at once. Tick <i>remember</i> and Kutup makes a rule, so the next file sorts itself.</p>
+  <form method="post" action="/import/{{ b.id }}/names">{{ csrf_field() }}<div class="table-wrap"><table class="name-table"><thead><tr><th>name</th><th class="num">rows</th><th class="num">together</th><th>category</th><th>remember</th></tr></thead><tbody>
+  {% for g in groups %}<tr><td class="i-name">{{ g.name }}<input type="hidden" name="key-{{ loop.index0 }}" value="{{ g.key }}"></td><td class="num">{{ g.n }}×</td><td class="num {{ 'plus' if g.total > 0 }}">{{ g.total|money(true, acc.currency) }}</td>
+    <td><select name="cat-{{ loop.index0 }}" aria-label="category for {{ g.name }}">{% if g.mixed %}<option value="keep" selected>different ones, leave them</option>{% endif %}{{ cat_options(income if g.kind == 'income' else expense, none if g.mixed else g.category_id) }}</select></td>
+    <td><label class="check"><input type="checkbox" name="rule-{{ loop.index0 }}" value="1"{{ ' checked' if g.rule }} aria-label="remember {{ g.name }}">rule</label></td></tr>{% endfor %}</tbody></table></div>
+  <div class="form-actions"><button class="btn btn-ice btn-sm">use these</button></div></form></details>{% endif %}
+<form class="panel" method="post" action="/import/{{ b.id }}" id="import-rows">{{ csrf_field() }}
+  <p class="lead"><b>{{ count.new + count.tick }}</b> new{% if count.tick %} ({{ count.tick }} pay a repeating payment){% endif %}{% if count.maybe %} · <b>{{ count.maybe }}</b> you may have added already{% endif %}{% if count.here %} · {{ count.here }} were imported before{% endif %}{% if count.bad %} · {{ count.bad }} Kutup can't read{% endif %}</p>
+  <p class="small muted">click what a row becomes to change it: its name, category, the repeating payment it pays, or a move between your accounts. Your changes are kept until you add the rows. Nothing is added before you press the button.</p>
+  <div class="table-wrap"><table class="import-table"><thead><tr><th><span class="sr">add it?</span></th><th>date</th><th>what</th><th>becomes</th><th class="num">amount</th></tr></thead><tbody>
+  {% for r in rows %}{% set edit = '/import/' ~ b.id ~ '/row/' ~ r.line %}<tr class="is-{{ r.state }}{{ ' edited' if r.edited }}{{ ' off' if r.state in ('new', 'tick', 'maybe') and not r.on }}"><td>{% if r.state in ('new', 'tick', 'maybe') %}<input type="checkbox" name="row" value="{{ r.i }}" data-pick="{{ edit }}/pick" aria-label="add {{ r.name }}"{{ ' checked' if r.on }}>{% endif %}</td>
+    <td class="nowrap i-day">{{ r.day|day(true) if r.day }}</td><td class="i-name">{{ r.name or r.text }}{% if r.name and r.name != r.text %}<br><small class="muted">{{ r.text }}</small>{% endif %}</td>
+    <td class="i-to">{% if r.state == 'bad' %}<span class="late">{{ r.bad }}</span>{% elif r.state == 'here' %}<span class="muted">already here</span>{% else %}
+      {% if r.state == 'maybe' %}<a href="/transactions/{{ r.like }}" data-dialog>looks like this one</a> · {% endif %}<a class="i-edit" href="{{ edit }}" data-dialog>{% if r.state == 'tick' %}{{ icon('check', 'tiny') }}pays “{{ r.occ_name }}”{% if r.earlier %} <small class="muted">(as an earlier payment)</small>{% endif %}{% elif r.other %}{{ icon('move', 'tiny') }}move {{ 'to' if r.amount < 0 else 'from' }} {{ r.other.other }}{% elif cats.get(r.category_id) %}{{ cat_dot(cats[r.category_id].icon, cats[r.category_id].color) }}{{ cats[r.category_id].name }}{% else %}<span class="no-cat">no category yet</span>{% endif %}{{ icon('pencil', 'tiny') }}</a>{% if r.edited %} <span class="mini-badge">changed</span>{% endif %}{% endif %}</td>
+    <td class="num {{ 'plus' if r.amount and r.amount > 0 }}">{% if r.amount is not none %}{{ r.amount|money(true, acc.currency) }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  <div class="form-actions sticky-actions"><button class="btn btn-fox">add the {{ count.on }} ticked</button></div></form>
+{% if count.edited or groups|selectattr('rule')|list %}<div class="below-form">{{ post('/import/' ~ b.id ~ '/start-over', 'forget my changes to this file', 'btn btn-plain btn-sm', 'x', confirm='forget every change you made to this file?') }}</div>{% endif %}
+{% elif not error %}<section class="panel empty">{{ kutup.searching(150) }}<p>no rows in this file.</p></section>{% endif %}
+{% endblock %}

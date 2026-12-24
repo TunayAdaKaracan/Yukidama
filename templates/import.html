@@ -1,0 +1,22 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, account_options, post with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}import & export · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('upload') }}in and out</h1></div>
+<div class="list-grid even">
+<section class="panel"><h2>{{ icon('bank') }}a file from your bank</h2>
+  {% if accounts %}<p class="small muted">in your bank's app or website, look for “export” or “statement” and choose CSV. Pick that file here. You see everything first, and choose what gets added.</p>
+  <form method="post" action="/import" enctype="multipart/form-data">{{ csrf_field() }}
+    <label class="field"><span>it's about</span><select name="account_id">{{ account_options(accounts, me.user.prefs.get('last_account')) }}</select></label>
+    <label class="field"><span>the file</span><input type="file" name="file" accept=".csv,.txt,.tsv,text/csv,text/plain" required></label>
+    <div class="form-actions"><a class="btn btn-plain btn-sm" href="/rules">{{ icon('bulb') }}rules</a><button class="btn btn-fox">have a look</button></div></form>
+  {% else %}<p>first, tell Kutup which account it's about.</p><a class="btn btn-fox" href="/accounts/new" data-dialog>{{ icon('plus') }}add an account</a>{% endif %}
+  {% if past %}<h3>what you brought in</h3><ul class="wallet-lines">{% for b in past %}<li><span class="grow">{{ b.name }}<br><small class="muted">{{ b.created_at|ago }} · {{ b.account }} · {{ b.n }} still here</small></span>{% if b.n %}{{ post('/import/' ~ b.id ~ '/undo', 'undo', confirm='move all ' ~ b.n ~ ' to the trash?') }}{% endif %}</li>{% endfor %}</ul>{% endif %}</section>
+<section class="panel"><h2>{{ icon('download') }}download your data</h2>
+  <p>your transactions as a table for Excel or LibreOffice:</p><p><a class="btn btn-ice btn-sm" href="/export/transactions.csv?all=1" download>{{ icon('list') }}all transactions (CSV)</a></p>
+  <p>or a zip with everything: accounts, budgets, goals and receipts. You can load it into an empty account on another Yukidama.</p>
+  <form method="post" action="/export/all" data-download>{{ csrf_field() }}<button class="btn btn-ice btn-sm">{{ icon('archive') }}all my data (zip)</button></form>
+  <p class="small muted">anyone who opens this file can read it, so keep it somewhere safe.</p>
+  {% if not accounts %}<h3>coming from another Yukidama?</h3>{% include "partials/bring.html" %}{% endif %}</section>
+</div>
+{% endblock %}

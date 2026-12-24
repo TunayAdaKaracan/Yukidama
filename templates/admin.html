@@ -1,0 +1,51 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, post with context %}
+{% block title %}admin · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel admin-panel">
+  <div class="admin-head"><h1>{{ icon('lock') }}admin</h1><span class="reg-badge r-{{ reg.mode }}">{{ icon('paw') }}registrations: {{ reg.mode }}</span></div>
+  <nav class="tab-row" aria-label="admin">{% for k, ic in tabs.items() %}<a class="tab {{ 'on' if tab == k }}" href="/admin?tab={{ k }}">{{ icon(ic) }}{{ k }}</a>{% endfor %}</nav>
+
+  {% if tab == 'people' %}
+  <form method="post" action="/admin/registration" class="reg-box" data-reg>{{ csrf_field() }}
+    <h2>who can join?</h2>
+    {% if reg.locked %}<p class="warn-line">REGISTRATION is set in .env, so this switch can't move. Remove it there to use the switch.</p>{% endif %}
+    <fieldset{{ ' disabled' if reg.locked }}>
+    <div class="seg big-seg" role="radiogroup" aria-label="registrations">{% for k, ic, text in [('closed', 'lock', 'nobody'), ('invite', 'gift', 'people with an invite'), ('open', 'home', 'anyone')] %}<label><input type="radio" name="mode" value="{{ k }}"{{ ' checked' if reg.mode == k }}><span>{{ icon(ic) }}<b>{{ k }}</b><small>{{ text }}</small></span></label>{% endfor %}</div>
+    <div class="two-col" data-not-closed><label class="field"><span>close automatically at (optional)</span><input type="datetime-local" name="closes_at" value="{{ closes if reg.mode != 'closed' and closes else '' }}"></label>
+    <label class="field"><span>or after this many new accounts</span><input type="number" name="places" min="1" max="10000" value="{{ reg.places if reg.mode != 'closed' and reg.places else '' }}" placeholder="no limit"></label></div>
+    <div class="form-actions"><span class="small muted grow">works right away. People who are already here aren't affected.</span><button class="btn btn-fox">save</button></div></fieldset></form>
+  <h2>who's here</h2>
+  <div class="wide-table"><table class="admin-table"><thead><tr><th>person</th><th>role</th><th>last here</th><th>joined</th><th></th></tr></thead><tbody>
+  {% for u in users %}<tr class="{{ 'off' if u.disabled }}"><td><b>{{ u.display_name or u.username }}</b> <span class="muted mono">{{ u.username }}</span></td><td><span class="mini-badge">{{ u.role }}</span>{% if u.disabled %} <span class="mini-badge">switched off</span>{% endif %}</td><td>{{ u.last_active_at|ago }}</td><td>{{ u.created_at|nice_datetime }}</td>
+    <td>{% if can_manage(u) %}<details class="user-menu person-menu"><summary class="icon-btn" aria-label="more for {{ u.username }}">{{ icon('more') }}</summary><div class="menu-pop">
+      {{ post('/admin/people/' ~ u.id ~ '/link', 'new password link', 'menu-item', 'link') }}
+      {{ post('/admin/people/' ~ u.id ~ '/' ~ ('enable' if u.disabled else 'disable'), 'let them in again' if u.disabled else 'switch off', 'menu-item', 'check' if u.disabled else 'pause') }}
+      {% if user.role == 'owner' %}{{ post('/admin/people/' ~ u.id ~ '/' ~ ('user' if u.role == 'admin' else 'admin'), 'make a normal user' if u.role == 'admin' else 'make an admin', 'menu-item', 'user') }}{% endif %}
+      <div class="menu-sep"></div><form method="post" action="/admin/people/{{ u.id }}/delete" class="delete-person">{{ csrf_field() }}<label class="small">type <b>{{ u.username }}</b> to delete everything they have<input type="text" name="confirm" autocomplete="off" required></label><button class="btn btn-pink btn-sm">delete</button></form></div></details>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted">nobody's money is shown here, on purpose.</p>
+  <details class="extra"><summary>add someone yourself</summary><form method="post" action="/admin/people">{{ csrf_field() }}<div class="two-col"><label class="field"><span>username</span><input type="text" name="username" required maxlength="32" autocomplete="off"></label><label class="field"><span>name</span><input type="text" name="display_name" maxlength="60" autocomplete="off"></label>
+    <label class="field"><span>password (8+ characters)</span><input type="text" name="password" minlength="8" required autocomplete="off"></label>{% if user.role == 'owner' %}<label class="field"><span>role</span><select name="role"><option value="user">user</option><option value="admin">admin</option></select></label>{% endif %}</div><div class="form-actions"><button class="btn btn-ice">make the account</button></div></form></details>
+
+  {% elif tab == 'invites' %}
+  {% if reg.mode != 'invite' %}<p class="warn-line">registrations are {{ reg.mode }}, so invites {{ "don't work right now" if reg.mode == 'closed' else "aren't needed right now" }}. <a href="/admin">switch to invite</a></p>{% endif %}
+  <form method="post" action="/admin/invites">{{ csrf_field() }}<div class="three-col"><label class="field"><span>how many people</span><input type="number" name="uses" value="1" min="1" max="1000" required></label><label class="field"><span>works for</span><select name="days"><option value="7">a week</option><option value="1">a day</option><option value="30">a month</option><option value="">always</option></select></label><label class="field"><span>note for you</span><input type="text" name="note" maxlength="200"></label></div><div class="form-actions"><button class="btn btn-fox">make an invite</button></div></form>
+  <ul class="wallet-lines">{% for i in invites %}<li class="{{ 'faded' if not i.live }}"><span class="grow"><code class="wrap">{{ base }}/register?invite={{ i.code }}</code><br><small class="muted">{{ i.uses_left }} left{% if i.expires_at %} · until {{ i.expires_at|nice_datetime }}{% endif %}{% if i.note %} · {{ i.note }}{% endif %}</small></span><button type="button" class="btn btn-mint btn-sm" data-copy="{{ base }}/register?invite={{ i.code }}">copy</button><form method="post" action="/admin/invites/delete">{{ csrf_field() }}<input type="hidden" name="code" value="{{ i.code }}"><button class="icon-btn danger" aria-label="delete">{{ icon('trash') }}</button></form></li>{% else %}<li class="muted">no invites yet.</li>{% endfor %}</ul>
+
+  {% elif tab == 'site' %}
+  <form method="post" action="/admin/site" class="site-config">{{ csrf_field() }}{% for sec in config %}<section class="cfg-sec"><h2 class="cfg-title">{{ icon(sec.icon) }}{{ sec.title }}</h2>
+    {% for r in sec.rows %}{% set f = r.f %}<div class="cfg-row {{ 'locked' if r.locked }}"><div><label class="cfg-label" for="c-{{ f.name }}">{{ f.label }}</label>{% if f.help %}<p class="cfg-help">{{ f.help }}</p>{% endif %}{% if r.locked %}<p class="cfg-help">set in .env, which wins.</p>{% endif %}</div><div class="cfg-input">
+      {% if f.kind == 'bool' %}<input type="hidden" name="{{ f.name }}" value="0"{{ ' disabled' if r.locked }}><span class="switch"><input type="checkbox" id="c-{{ f.name }}" name="{{ f.name }}" value="1"{{ ' checked' if r.value }}{{ ' disabled' if r.locked }}><span></span></span>
+      {% elif f.kind == 'choice' %}<select id="c-{{ f.name }}" name="{{ f.name }}"{{ ' disabled' if r.locked }}>{% for k, n in f.choices %}<option value="{{ k }}"{{ ' selected' if k == r.value }}>{{ n }}</option>{% endfor %}</select>
+      {% else %}<input id="c-{{ f.name }}" type="{{ 'number' if f.kind == 'int' else 'text' }}" name="{{ f.name }}" value="{{ r.value }}"{% if f.kind == 'int' %} min="{{ f.min }}" max="{{ f.max }}"{% endif %}{{ ' disabled' if r.locked }}>{% endif %}</div></div>{% endfor %}</section>{% endfor %}
+    <div class="form-actions"><button class="btn btn-fox">save</button></div></form>
+
+  {% elif tab == 'backups' %}
+  <p>a backup is the whole database: everyone's accounts, transactions and settings. Keep downloaded ones somewhere safe. {% if settings.backup_auto %}One is made every day, and the last {{ settings.backup_keep }} are kept.{% else %}Daily backups are switched off in “site”.{% endif %}</p>
+  {{ post('/admin/backups', 'back up now', 'btn btn-fox', 'archive') }}
+  <ul class="wallet-lines">{% for b in snapshots %}<li><span class="grow mono">{{ b.name }}<br><small class="muted">{{ b.created|ago }} · {{ (b.size / 1024)|round|int }} KB</small></span><a class="btn btn-ice btn-sm" href="/admin/backups/{{ b.name }}" download>{{ icon('download') }}download</a></li>{% else %}<li class="muted">none yet.</li>{% endfor %}</ul>
+  <p class="small muted">to put one back: stop the site, then <code>python -m scripts.restore &lt;file&gt;</code> (see README).</p>
+
+  {% else %}<ul class="wallet-lines log">{% for e in log %}<li><span class="mono small muted">{{ e.ts|nice_datetime }}</span><b>{{ e.username or 'someone' }}</b><code>{{ e.action }}</code><span class="small muted wrap">{% for k, x in e.details.items() if x is not none %}{{ k }}: {{ x|join(', ') if x is sequence and x is not string else x }} {% endfor %}</span></li>{% else %}<li class="muted">nothing yet.</li>{% endfor %}</ul>{% endif %}
+</section>
+{% endblock %}

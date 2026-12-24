@@ -1,0 +1,32 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, post, error_line, account_options, currency_field with context %}
+{% block title %}{{ v.name or 'new account' }} · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow form-panel">
+  <h1>{{ icon('jar') }}{{ a.name if a else 'where is your money?' }}</h1>
+  {{ error_line(error) }}
+  <form method="post" action="/accounts/{{ v.id if a else 'new' }}" data-tx data-kind="{{ v.kind }}">{{ csrf_field() }}
+    <div class="seg" role="radiogroup" aria-label="kind">{% for k, n in kinds.items() %}<label><input type="radio" name="kind" value="{{ k }}"{{ ' checked' if v.kind == k }}><span>{{ icon(icons[k]) }}{{ n }}</span></label>{% endfor %}</div>
+    <div class="two-col">
+      <label class="field"><span>name</span><input type="text" name="name" value="{{ v.name or '' }}" maxlength="60" required {{ 'autofocus' if not a }}></label>
+      <div class="field"><span>colour</span><div class="swatches">{% for c in colors %}<label class="c-{{ c }}"><input type="radio" name="color" value="{{ c }}" aria-label="{{ c }}"{{ ' checked' if v.color == c }}></label>{% endfor %}</div></div>
+      {% if not a %}{{ currency_field(currencies, v.currency, me.currency, v) }}{% endif %}
+      <label class="field"><span><span data-for="bank cash savings asset">how much is in it</span><span data-for="credit_card">how much you owe on it</span>{{ ' (' ~ a.currency ~ ')' if a and a.currency != me.currency }}</span><input type="text" name="opening_balance" value="{{ v.opening_balance or '' }}" inputmode="decimal" placeholder="0"></label>
+      <label class="field"><span>from this day on</span><input type="date" name="opening_date" value="{{ v.opening_date or '' }}" max="{{ me.today }}"></label>
+    </div>
+    <p class="small muted">Kutup starts counting from that day. Transactions before it don't change the balance.</p>
+    <div class="two-col" data-for="credit_card"><label class="field"><span>credit limit (optional)</span><input type="text" name="credit_limit" value="{{ v.credit_limit or '' }}" inputmode="decimal"></label></div>
+    <fieldset class="extra" data-for="credit_card"><legend>its monthly bill (optional)</legend><div class="two-col">
+      <label class="field"><span>the statement closes on day</span><input type="number" name="statement_day" value="{{ v.statement_day or '' }}" min="1" max="31"></label>
+      <label class="field"><span>it has to be paid by day</span><input type="number" name="due_day" value="{{ v.due_day or '' }}" min="1" max="31"></label>
+      <label class="field"><span>paid from</span><select name="pay_from">{{ account_options(sources, v.pay_from) }}</select></label></div>
+      <label class="check"><input type="checkbox" name="card_autopay" value="1"{{ ' checked' if v.card_autopay|string == '1' }}>the bank pays it automatically: mark it as paid for me</label>
+      <p class="small muted">fill in both days, and the card's bill shows up in “this month” with its amount.</p></fieldset>
+    <label class="check" data-for="bank cash savings"><input type="checkbox" name="is_everyday" value="1"{{ ' checked' if v.is_everyday|string == '1' }}>I spend from this account (it counts for “safe to spend”)</label>
+    <div class="two-col"><label class="field" data-for="bank cash savings credit_card"><span>this money is for</span><select name="purpose"><option value="living">living</option><option value="own"{{ ' selected' if v.purpose == 'own' }}>just for me (hobbies, treats)</option></select></label>
+    {% if parents %}<label class="field" data-for="bank cash savings"><span>is it part of another account?</span><select name="part_of"><option value="">no, it's a separate account</option>{{ account_options(parents, v.part_of) }}</select></label>{% endif %}</div>
+    <label class="check"><input type="checkbox" name="in_net_worth" value="1"{{ ' checked' if v.in_net_worth|string == '1' }}>include it in my total</label>
+    <div class="form-actions"><button class="btn btn-fox">save</button></div></form>
+  {% if a %}<div class="below-form">{{ post('/accounts/' ~ a.id ~ '/archive', 'put it away', ic='archive') }}{% if not used %}{{ post('/accounts/' ~ a.id ~ '/delete', 'delete', 'btn btn-plain btn-sm danger', 'trash', confirm='delete “' ~ a.name ~ '”?') }}{% endif %}</div>{% endif %}
+</section>
+{% endblock %}

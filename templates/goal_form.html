@@ -1,0 +1,23 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, error_line, account_options with context %}
+{% block title %}{{ v.name or 'new goal' }} · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow form-panel"><h1>{{ icon('snow') }}{{ g.name if g else 'what are we saving for?' }}</h1>{{ error_line(error) }}
+<form method="post" action="{{ '/goals/' ~ g.id ~ '/edit' if g else '/goals/new' }}" data-tx data-kind="{{ v.kind }}">{{ csrf_field() }}{% if v.wish %}<input type="hidden" name="wish" value="{{ v.wish }}">{% endif %}
+  <div class="seg" role="radiogroup" aria-label="kind">{% for k, n in kinds.items() %}<label><input type="radio" name="kind" value="{{ k }}"{{ ' checked' if v.kind == k }}><span>{{ n }}</span></label>{% endfor %}</div>
+  <div class="two-col"><label class="field"><span>name</span><input type="text" name="name" value="{{ v.name or '' }}" maxlength="60" required {{ 'autofocus' if not g }}></label>
+  <label class="field"><span>how much</span><input type="text" name="target" value="{{ v.target or '' }}" inputmode="decimal" placeholder="{{ 'Kutup works it out' if essential }}" ></label>
+  <label class="field" data-for="emergency"><span>enough for how many months</span><input type="number" name="months" value="{{ v.months or 3 }}" min="1" max="36"></label>
+  <label class="field" data-for="goal yearly"><span>by when</span><input type="date" name="target_date" value="{{ v.target_date or '' }}"></label>
+  <label class="field"><span>the money is in</span><select name="account_id">{{ account_options(accounts, v.account_id) }}</select></label></div>
+  {% if essential %}<p class="small muted" data-for="emergency">your categories marked as a need cost about {{ essential|money }} a month. Leave the amount empty and Kutup uses that.</p>{% endif %}
+  <details class="extra"{{ ' open' if v.auto_amount or v.round_to }}><summary>save automatically</summary><div class="two-col">
+    <label class="field"><span>save each time</span><input type="text" name="auto_amount" value="{{ v.auto_amount or '' }}" inputmode="decimal"></label>
+    <label class="field"><span>when</span><select name="auto_schedule_id"><option value="">on the first day of each month</option>{% for s in incomes %}<option value="{{ s.id }}"{{ ' selected' if v.auto_schedule_id|string == s.id|string }}>when {{ s.name }} comes in</option>{% endfor %}</select></label>
+    <label class="field"><span>round-ups</span><select name="round_to"><option value="">off</option>{% for r in rounds %}<option value="{{ r }}"{{ ' selected' if v.round_to|string == r|string }}>round every purchase up to the next {{ me.show(r) }}</option>{% endfor %}</select></label></div>
+    <p class="small muted">round-ups: you pay 3,60, and 0,40 goes to this goal. They're added once a week, and only one goal can have them.</p></details>
+  <details class="extra"><summary>picture, colour, note</summary><div class="field"><span>colour</span><div class="swatches">{% for c in colors %}<label class="c-{{ c }}"><input type="radio" name="color" value="{{ c }}" aria-label="{{ c }}"{{ ' checked' if v.color == c }}></label>{% endfor %}</div></div>
+    <div class="field"><span>picture</span><div class="icon-picks">{% for i in icons %}<label><input type="radio" name="icon" value="{{ i }}" aria-label="{{ i }}"{{ ' checked' if v.icon == i }}><span>{{ icon(i) }}</span></label>{% endfor %}</div></div>
+    <label class="field"><span>note</span><input type="text" name="note" value="{{ v.note or '' }}" maxlength="500"></label></details>
+  <div class="form-actions"><button class="btn btn-fox">save</button></div></form></section>
+{% endblock %}

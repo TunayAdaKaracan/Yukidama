@@ -1,0 +1,14 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, cat_dot with context %}
+{% block title %}categories · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('grid') }}categories</h1></div>
+<div class="list-grid even">
+{% for kind, title, cats in [('expense', 'for spending', expense), ('income', 'for income', income)] %}
+<section class="panel"><h2>{{ title }} <a class="btn btn-ice btn-sm push" href="/categories/new?kind={{ kind }}" data-dialog>{{ icon('plus') }}add</a></h2>
+<ul class="wallet-lines">{% for c in cats %}<li class="{{ 'sub' if c.depth }}">{{ cat_dot(c.icon, c.color) }}<a class="grow" href="/categories/{{ c.id }}" data-dialog>{{ c.name }}</a>{% if c.type %}<span class="mini-badge">{{ types[c.type] }}</span>{% endif %}<a class="small muted" href="/transactions?category={{ c.id }}&all=1">{{ counts.get(c.id, 0) }}×</a></li>
+{% else %}<li class="muted">none yet.</li>{% endfor %}</ul></section>{% endfor %}
+{% if starter %}<form class="panel hint" method="post" action="/categories/starter"><h2>{{ icon('bulb') }}some ideas</h2>{{ csrf_field() }}<p class="small muted">tick what you'd like to have.</p>
+<div class="tick-chips">{% for s in starter %}<label class="tick-chip c-{{ s[2] }}"><input type="checkbox" name="starter" value="{{ s[0] }}">{{ icon(s[1]) }}{{ s[0] }}</label>{% endfor %}</div><div class="form-actions"><button class="btn btn-mint">add them</button></div></form>{% endif %}
+</div>
+{% endblock %}

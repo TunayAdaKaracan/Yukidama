@@ -1,0 +1,17 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, post, error_line with context %}
+{% block title %}budget · {{ settings.title }}{% endblock %}
+{% block content %}
+{% set name = b.cat.name if b.cat else 'the whole month' %}
+<section class="panel narrow form-panel">
+  <h1>{{ icon('shelf') }}{{ name }}</h1>
+  <p class="muted">{{ b.spent|money }} spent in {{ p.month_name }}. <a href="/transactions?m={{ p.key }}{{ '&category=' ~ b.category_id if b.category_id }}&kind=expense">see what</a></p>
+  {{ error_line('') }}
+  <form method="post" action="/budgets">{{ csrf_field() }}<input type="hidden" name="m" value="{{ p.key }}"><input type="hidden" name="category_id" value="{{ b.category_id or '' }}">
+    <div class="two-col"><label class="field"><span>monthly limit</span><input type="text" name="amount" value="{{ b.limit|typed }}" inputmode="decimal" required></label>
+    <label class="field"><span>when a new month starts</span><select name="rollover">{% for k, n in rollover.items() %}<option value="{{ k }}"{{ ' selected' if b.rollover == k }}>{{ n }}</option>{% endfor %}</select></label></div>
+    <label class="check"><input type="checkbox" name="only" value="1"{{ ' checked' if b.special }}>only for {{ p.name }}</label>
+    <div class="form-actions"><button class="btn btn-fox">save</button></div></form>
+  <div class="below-form"><form method="post" action="/budgets/{{ b.id }}/remove">{{ csrf_field() }}<input type="hidden" name="m" value="{{ p.key }}"><button class="btn btn-plain btn-sm danger">{{ icon('trash') }}remove from {{ p.month_name }} on</button></form></div>
+</section>
+{% endblock %}

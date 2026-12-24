@@ -1,0 +1,12 @@
+{% extends layout %}
+{% import "partials/kutup.html" as kutup %}
+{% set key = '404' if code == 404 else ('500' if code >= 500 else '400') %}
+{% block title %}{{ t('errors.' ~ key ~ '_title') }} · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow error-page">
+  {% if code == 404 %}{{ kutup.lost(210) }}{% else %}{{ kutup.oops(200) }}{% endif %}
+  <p class="error-code">{{ code }}</p><h1>{{ t('errors.' ~ key ~ '_title') }}</h1><p class="muted">{{ t('errors.' ~ key ~ '_text') }}</p>
+  {% if error_id %}<p class="muted small">error id: <code>{{ error_id }}</code></p>{% endif %}
+  <a class="btn btn-fox" href="/">{{ t('errors.home') }}</a>
+</section>
+{% endblock %}

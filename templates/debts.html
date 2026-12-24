@@ -1,0 +1,14 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, error_line with context %}
+{% block title %}what to pay off first · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top"><a class="icon-btn" href="/ahead" aria-label="look ahead">{{ icon('arrow-left') }}</a><h1>{{ icon('snow') }}what to pay off first</h1></div>
+<form class="panel" method="get" action="/ahead/debts">{{ error_line(error) }}<p class="small muted">try different numbers. Nothing here is saved.</p>
+<div class="debt-rows"><div class="debt-row head"><span>debt</span><span>owed</span><span>interest, % a year</span><span>at least, a month</span></div>
+{% for r in rows + [{}, {}] %}<div class="debt-row"><span class="field" data-label="debt"><input type="text" name="name" value="{{ r.name or '' }}" aria-label="debt" maxlength="60" placeholder="another one"></span><span class="field" data-label="owed"><input type="text" name="owed" value="{{ r.owed or '' }}" aria-label="owed" inputmode="decimal"></span><span class="field" data-label="interest, %"><input type="text" name="rate" value="{{ r.rate or '' }}" aria-label="interest" inputmode="decimal"></span><span class="field" data-label="at least, a month"><input type="text" name="minimum" value="{{ r.minimum or '' }}" aria-label="at least a month" inputmode="decimal"></span></div>{% endfor %}</div>
+<div class="form-actions"><label class="field grow"><span>and on top of that, every month</span><input type="text" name="extra" value="{{ extra }}" inputmode="decimal" placeholder="0"></label><button class="btn btn-fox">work it out</button></div></form>
+{% if plans %}<div class="list-grid even">{% for how, title, text in [('snowball', 'smallest first', 'quick wins: something is done early.'), ('avalanche', 'highest interest first', 'costs the least in the end.')] %}{% set x = plans[how] %}<section class="panel"><h2>{{ title }}</h2><p class="small muted">{{ text }}</p>
+{% if x.months is none %}<p class="lead">with this payment the debt never ends, because the interest is higher. Try paying more each month.</p>{% else %}<p class="lead">free in <b>{{ months_from(x.months) }}</b>, with <b>{{ x.interest|money }}</b> interest.</p>
+<ol class="story">{% for o in x.order %}<li>{{ o.name }}: {{ months_from(o.month) }}</li>{% endfor %}</ol>{% endif %}</section>{% endfor %}</div>
+{% if plans.none.months and plans.avalanche.months and plans.none.months > plans.avalanche.months %}<p class="center">with the extra money you're debt-free {{ plans.none.months - plans.avalanche.months }} months earlier and saves {{ (plans.none.interest - plans.avalanche.interest)|money }} ✧</p>{% endif %}{% endif %}
+{% endblock %}

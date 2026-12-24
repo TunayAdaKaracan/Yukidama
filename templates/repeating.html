@@ -1,0 +1,37 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, cat_dot, post with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}repeating payments · {{ settings.title }}{% endblock %}
+{% macro suspect(x) %}<li class="tx-row"><span class="tx-link"><span class="tx-main"><b>{{ x.name }}</b><span class="tx-sub"><span>every {{ x.unit }}, {{ x.times }} times so far</span></span></span><span class="tx-amount">{{ x.amount|money }}</span></span>
+<a class="btn btn-mint btn-sm" data-dialog href="/repeating/new?{{ {'kind': 'subscription', 'name': x.name, 'amount': x.amount|typed, 'unit': x.unit, 'next_date': x.next, 'account_id': x.account_id, 'category_id': x.category_id, 'back': here}|urlencode }}">add it</a>
+{{ post('/repeating/suggestion/' ~ x.id ~ '/ignore', 'ignore', title='don\'t suggest ' ~ x.name ~ ' again') }}</li>{% endmacro %}
+{% macro line(s) %}<li class="tx-row {{ 'faded' if not s.live }}"><a class="tx-link" href="/repeating/{{ s.id }}?back={{ here|urlencode }}" data-dialog>{{ cat_dot(s.icon or icons[s.kind], s.color or 'ice') }}
+  <span class="tx-main"><b>{{ s.name }}</b><span class="tx-sub">
+    {% if s.cancelled_at %}<span>cancelled {{ s.cancelled_at|day(true) }}</span>{% elif s.paused_at %}<span>paused</span>{% elif s.ended %}<span>ended</span>{% elif s.next %}<span>next {{ s.next|day }}</span>{% endif %}
+    <span>{{ s.account_name }}</span>
+    {% if s.live and s.trial_left is not none %}<span class="mini-badge alert">{{ icon('bell', 'tiny') }} free trial ends {{ s.trial_ends_on|day }}</span>{% endif %}
+    {% if s.live and s.autopay %}<span class="mini-badge">{{ icon('repeat', 'tiny') }} automatic</span>{% endif %}
+    {% if s.live and s.change %}<span class="{{ 'late' if (s.change > 0) == (s.kind != 'income') else 'plus' }}">{{ '+' if s.change > 0 }}{{ s.change }}% since {{ s.since|day(true) }}</span>{% endif %}
+    {% if s.rating %}<span class="paws" aria-label="{{ s.rating }} of 5 paws">{% for i in range(5) %}{{ icon('paw', 'on' if i < s.rating else '') }}{% endfor %}</span>{% endif %}</span></span>
+  {% if s.live or s.paused_at and not s.cancelled_at %}<span class="tx-amount {{ 'plus' if s.kind == 'income' }}">{{ s.own|money(false, s.currency) }}<small class="own">{{ s.every }}{% if s.currency %}, about {{ s.amount|money }}{% endif %}</small></span>
+  {% else %}<span class="tx-amount">{{ s.total|money }}<small class="own">in total</small></span>{% endif %}</a></li>{% endmacro %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('repeat') }}repeating payments</h1><a class="btn btn-ice btn-sm push" href="/repeating/new?{{ {'kind': show or 'bill', 'back': here}|urlencode }}" data-dialog>{{ icon('plus') }}add one</a></div>
+{% if n_all %}
+<nav class="seg links kinds-nav" aria-label="which ones"><a href="/repeating" class="{{ 'on' if not show }}">everything</a>{% for k, title in titles.items() %}<a href="/repeating?show={{ k }}" class="{{ 'on' if show == k }}">{{ title }}</a>{% endfor %}</nav>
+<section class="panel"><div class="tiles repeat-tiles">
+  <div class="tile t-mint"><span>income</span><b>{{ sums.income|money }}</b><small>a month</small></div>
+  <div class="tile t-fox"><span>bills</span><b>{{ sums.bill|money }}</b><small>a month</small></div>
+  <div class="tile t-ice"><span>subscriptions</span><b>{{ sums.subscription|money }}</b><small>a month, {{ sub_year|money }} a year</small></div></div>
+  <p class="small muted">paying something off in parts? That's under <a href="/installments">installments</a>, and isn't counted here.</p></section>
+{% endif %}
+{% if suspects and show in ('', 'bill', 'subscription') %}<section class="panel hint"><h2>{{ icon('search') }}do these repeat?</h2><p class="small muted">you paid these several times at regular intervals. Add them, and Kutup expects the next one.</p>
+<ul class="tx-list">{% for x in suspects[:3] %}{{ suspect(x) }}{% endfor %}</ul>
+{% if suspects|length > 3 %}<details><summary>and {{ suspects|length - 3 }} more</summary><ul class="tx-list">{% for x in suspects[3:] %}{{ suspect(x) }}{% endfor %}</ul></details>{% endif %}</section>{% endif %}
+{% for kind, title in titles.items() if groups[kind] and show in ('', kind) %}<section class="panel"><h2>{{ icon(icons[kind]) }}{{ title }}</h2>
+  <ul class="tx-list">{% for s in groups[kind] %}{{ line(s) }}{% endfor %}</ul>
+  {% if kind == 'subscription' and let_go %}<p class="small">you gave these a low score: {% for s in let_go %}<a href="/repeating/{{ s.id }}?back={{ here|urlencode }}" data-dialog>{{ s.name }}</a> ({{ s.yearly|money }} a year){{ ', ' if not loop.last else '.' }}{% endfor %} Still worth it?</p>{% endif %}</section>{% endfor %}
+{% if not n_all %}<section class="panel empty">{{ kutup.shelf(170) }}<p>nothing repeats yet.</p><p class="muted small">add your rent, subscriptions, salary or money from family once. Kutup then shows each one in its month and reminds you.</p><a class="btn btn-fox" href="/repeating/new" data-dialog>{{ icon('plus') }}add the first one</a></section>
+{% elif show and not groups[show] %}<section class="panel empty"><p class="muted">no {{ titles[show] }} yet.</p></section>{% endif %}
+{% if gone %}<details class="panel archive"><summary>cancelled or ended ({{ gone|length }})</summary><ul class="tx-list">{% for s in gone %}{{ line(s) }}{% endfor %}</ul></details>{% endif %}
+{% if ignored %}<details class="panel archive"><summary>ignored suggestions ({{ ignored|length }})</summary><ul class="wallet-lines">{% for x in ignored %}<li><span class="grow">{{ x.name }}</span>{{ post('/repeating/suggestion/' ~ x.id ~ '/undo', 'suggest again') }}</li>{% endfor %}</ul></details>{% endif %}
+{% endblock %}

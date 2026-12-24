@@ -1,0 +1,111 @@
+{% from "partials/macros.html" import icon, csrf_field with context %}{% import "partials/kutup.html" as kutup %}<!doctype html>
+<html lang="en" class="no-js" data-theme="light" data-cursor="{{ 'paw' if settings.paw_cursor else 'default' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ settings.title }}{% endblock %}</title>
+<meta name="theme-color" content="#f4f8fc" data-light="#f4f8fc" data-dark="#1d2133">
+<meta name="robots" content="noindex, nofollow">
+{% block meta %}{% endblock %}
+<link rel="icon" type="image/png" href="/static/img/favicon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+<link rel="preload" href="/static/fonts/Nunito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/css/style.css?v={{ ASSET_VERSION }}">
+<link rel="stylesheet" href="/static/css/pantry.css?v={{ ASSET_VERSION }}">
+<script nonce="{{ csp_nonce }}">
+  (function (d) {
+    d.classList.remove("no-js"); d.classList.add("js");
+    var get = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    var th = get("theme");
+    if (!th && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) th = "dark";
+    if (th) d.dataset.theme = th;
+    var tc = document.querySelector('meta[name="theme-color"]');  // the phone's bars match the page
+    if (tc) tc.content = tc.dataset[d.dataset.theme === "dark" ? "dark" : "light"];
+    var cu = get("cursor");
+    if (cu === "paw" || cu === "default") d.dataset.cursor = cu;
+    if (get("hide") === "1") d.dataset.hide = "1";
+  })(document.documentElement);
+</script>
+<script src="/static/js/vendor/htmx.min.js" defer></script>
+<script src="/static/js/app.js?v={{ ASSET_VERSION }}" defer></script>
+<script src="/static/js/ui.js?v={{ ASSET_VERSION }}" defer></script>
+<script src="/static/js/scrollbar.js?v={{ ASSET_VERSION }}" defer></script>
+{% if user %}<script src="/static/js/pantry.js?v={{ ASSET_VERSION }}" defer></script>{% endif %}
+</head>
+<body{% if user %} class="has-bar" data-csrf="{{ csrf }}"{% endif %} data-eggs='{{ settings.eggs|tojson }}' data-strings='{{ {"copied": t("copied"), "konami": t("konami"), "console": t("console_hello"), "lines": t("mascot_lines")}|tojson }}'>
+{% include "partials/sprite.html" %}
+<a class="skip" href="#main">skip to content</a>
+{% set path = request.url.path %}
+<header class="app-header">
+  <div class="header-inner">
+    <button type="button" class="mascot" data-mascot aria-label="Kutup the arctic fox">{{ kutup.purse(78) }}<span class="bubble" aria-live="polite"></span></button>
+    <div class="brand">
+      <a href="/" class="logo"><span class="twinkle tw1" aria-hidden="true">✧</span>{{ settings.title }}<span class="twinkle tw2" aria-hidden="true">✦</span></a>
+      <p class="tagline">{{ settings.tagline }}</p>
+    </div>
+    {% if user %}
+    {% set nav = [('/', 'home', 'home'), ('/transactions', 'cart', 'spending'), ('/month', 'clipboard', 'this month'), ('/budgets', 'shelf', 'budgets'), ('/repeating', 'repeat', 'repeating'), ('/installments', 'steps', 'installments'), ('/goals', 'snow', 'goals'), ('/accounts', 'jar', 'accounts'), ('/charts', 'chart', 'charts'), ('/ahead', 'eye', 'look ahead')] %}
+    <nav class="main-nav" aria-label="main">
+      {% for url, ic, name in nav %}{% set on = path == url or (url != '/' and path.startswith(url)) %}<a href="{{ url }}" class="nav-link {{ 'on' if on }}"{% if on %} aria-current="page"{% endif %}>{{ icon(ic) }}{{ name }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+    <div class="header-tools">
+      {% if user %}<a class="btn btn-fox add-btn" href="/add" data-dialog data-add title="add something (N)">{{ icon('plus') }}<span>add</span></a>
+      <a class="round-btn bell" href="/bell" aria-label="the bell{{ ', ' ~ bell ~ ' new' if bell }}" title="the bell">{{ icon('bell') }}{% if bell %}<span class="bell-n">{{ bell if bell < 100 else '99+' }}</span>{% endif %}</a>
+      <button type="button" class="round-btn not-tiny" data-hide-toggle aria-label="hide or show amounts (H)" title="hide or show amounts (H)">{{ icon('eye', 'when-shown') }}{{ icon('hide', 'when-hidden') }}</button>{% endif %}
+      <button type="button" class="round-btn theme-toggle" data-theme-toggle aria-label="switch theme">
+        <svg class="toggle-shape" viewBox="0 -11 42 53" aria-hidden="true" focusable="false"><path class="ts-ear" d="M7 10 5.5 -8.5 19.5 1.5Z M35 10 36.5 -8.5 22.5 1.5Z"/><path class="ts-inner" d="M9.5 4.5 8.6 -3.6 15 0.6Z M32.5 4.5 33.4 -3.6 27 0.6Z"/><circle class="ts-face" cx="21" cy="21" r="20"/></svg>{{ icon('moon', 'when-light') }}{{ icon('sun', 'when-dark') }}
+      </button>
+      {% if user %}
+      <details class="user-menu">
+        <summary class="round-btn" aria-label="account">{{ icon('user') }}</summary>
+        <div class="menu-pop">
+          <p class="menu-hello">hi, <b>{{ user.name }}</b> {{ icon('paw', 'tiny') }}</p>
+          <button type="button" class="menu-item only-tiny" data-hide-toggle>{{ icon('eye') }}hide or show amounts</button>
+          <a class="menu-item" href="/last">{{ icon('clock') }}make it last</a>
+          <a class="menu-item" href="/categories">{{ icon('grid') }}categories</a>
+          <a class="menu-item" href="/rules">{{ icon('bulb') }}rules</a>
+          <a class="menu-item" href="/import">{{ icon('upload') }}import &amp; export</a>
+          <a class="menu-item" href="/transactions?trash=1">{{ icon('trash') }}trash</a>
+          <a class="menu-item" href="/settings/reminders">{{ icon('bell') }}reminders</a>
+          <a class="menu-item" href="/settings">{{ icon('gear') }}settings</a>
+          {% if user.is_admin %}<a class="menu-item" href="/admin">{{ icon('lock') }}admin</a>{% endif %}
+          <div class="menu-sep"></div>
+          <form method="post" action="/logout">{{ csrf_field() }}<button class="menu-item">{{ icon('logout') }}log out</button></form>
+        </div>
+      </details>
+      {% endif %}
+    </div>
+  </div>
+</header>
+
+<main id="main" class="page">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer"><p class="made">{{ icon('snow', 'tiny') }} {{ t('footer') }} {{ icon('snow', 'tiny') }}</p>
+  {% if settings.repository %}<p class="source"><a href="{{ settings.repository }}" rel="noopener" target="_blank">{{ icon('github') }}<span>source code</span></a></p>{% endif %}</footer>
+
+{% if user %}
+<nav class="bottom-bar" aria-label="main, on phones">
+  <a href="/" class="{{ 'on' if path == '/' }}">{{ icon('home') }}home</a>
+  <a href="/transactions" class="{{ 'on' if path.startswith('/transactions') }}">{{ icon('cart') }}spending</a>
+  <a href="/add" class="bar-add" data-dialog aria-label="add something">{{ icon('plus') }}</a>
+  <a href="/month" class="{{ 'on' if path.startswith('/month') }}">{{ icon('clipboard') }}this month</a>
+  <details class="user-menu bar-more"><summary>{{ icon('more') }}more</summary>
+    <div class="menu-pop">
+      <a class="menu-item" href="/budgets">{{ icon('shelf') }}budgets</a><a class="menu-item" href="/repeating">{{ icon('repeat') }}repeating payments</a>
+      <a class="menu-item" href="/installments">{{ icon('steps') }}installments</a><a class="menu-item" href="/goals">{{ icon('snow') }}goals</a>
+      <a class="menu-item" href="/accounts">{{ icon('jar') }}accounts</a><a class="menu-item" href="/charts">{{ icon('chart') }}charts</a>
+      <a class="menu-item" href="/ahead">{{ icon('eye') }}look ahead</a><a class="menu-item" href="/last">{{ icon('clock') }}make it last</a><a class="menu-item" href="/categories">{{ icon('grid') }}categories</a>
+      <a class="menu-item" href="/settings">{{ icon('gear') }}settings</a>
+    </div></details>
+</nav>
+{% endif %}
+
+<div id="toast" class="toast {{ 'show' if flash }}" role="status" aria-live="polite">{% if flash %}<span>{{ flash.text }}</span>{% if flash.undo and user %}<form method="post" action="{{ flash.undo }}">{{ csrf_field() }}<button class="linkish"><b>undo</b></button></form>{% endif %}{% endif %}</div>
+<dialog id="modal" class="modal wide" aria-label="form"><button type="button" class="icon-btn modal-close" data-close aria-label="close">{{ icon('x') }}</button><div class="modal-body"></div></dialog>
+<dialog id="ask" class="modal"></dialog>
+</body>
+</html>

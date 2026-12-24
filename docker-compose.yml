@@ -1,0 +1,13 @@
+services:
+  yukidama:
+    build: .
+    container_name: yukidama
+    restart: unless-stopped
+    env_file: .env                     # secrets: SECRET_KEY, OWNER_USERNAME, OWNER_PASSWORD
+    ports:
+      # "<port on your machine>:<server.port in config/config.yml>"
+      - "8000:8000"
+    volumes:
+      - ./data:/data                           # app.db + backups/
+      - ./config:/app/config:ro                # config.yml: edit, then `docker compose restart`
+      - ./static/custom:/app/static/custom:ro  # your own files

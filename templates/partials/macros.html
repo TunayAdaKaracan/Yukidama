@@ -1,0 +1,102 @@
+{# import with context: the money and day filters need to know whose page it is #}
+{% macro icon(name, cls='') -%}<svg class="icon {{ cls }}" aria-hidden="true" focusable="false"><use href="#i-{{ name }}"/></svg>{%- endmacro %}
+
+{% macro csrf_field() -%}<input type="hidden" name="csrf" value="{{ csrf }}">{%- endmacro %}
+
+{% macro back_field(url) -%}<input type="hidden" name="back" value="{{ url }}">{%- endmacro %}
+
+{# a small form that is just a button #}
+{% macro post(action, label, cls='btn btn-plain btn-sm', ic='', confirm='', title='', back='') -%}
+<form method="post" action="{{ action }}" class="inline-form"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>{{ csrf_field() }}{% if back %}{{ back_field(back) }}{% endif %}<button class="{{ cls }}"{% if title %} title="{{ title }}" aria-label="{{ title }}"{% endif %}>{% if ic %}{{ icon(ic) }}{% endif %}{{ label }}</button></form>
+{%- endmacro %}
+
+{# the round coloured picture of a category #}
+{% macro cat_dot(name, color, cls='') -%}<span class="cat-dot c-{{ color or 'cream' }} {{ cls }}">{{ icon(name or 'paw') }}</span>{%- endmacro %}
+
+{% macro error_line(error) -%}<p class="form-error" role="alert"{% if not error %} hidden{% endif %}>{{ error or '' }}</p>{%- endmacro %}
+
+{% macro cat_options(cats, chosen=None, empty='no category yet') -%}
+{% if empty is not none %}<option value="">{{ empty }}</option>{% endif %}
+{% for c in cats %}<option value="{{ c.id }}"{{ ' selected' if chosen is not none and c.id|string == chosen|string }}>{{ '– ' if c.depth }}{{ c.name }}</option>{% endfor %}
+{%- endmacro %}
+
+{% macro account_options(accounts, chosen=None) -%}
+{% for a in accounts %}<option value="{{ a.id }}"{{ ' selected' if chosen is not none and a.id|string == chosen|string }}>{{ a.name }}</option>{% endfor %}
+{%- endmacro %}
+
+{% macro currency_field(currencies, chosen, main, v, what='currency') -%}
+<label class="field"><span>{{ what }}</span><select name="currency" data-currency-pick="{{ main }}">{% for c, (s, _) in currencies.items() %}<option value="{{ c }}"{{ ' selected' if c == (chosen or main) }}>{{ c }} ({{ s }})</option>{% endfor %}</select></label>
+<label class="field" data-rate><span>1 <b data-rate-of>{{ chosen or '' }}</b> in {{ main }}</span><input type="text" name="rate" value="{{ v.rate or '' }}" inputmode="decimal" placeholder="Kutup looks it up"></label>
+{%- endmacro %}
+
+{# ← March 2026 → #}
+{% macro month_nav(p, url, is_now) -%}
+<nav class="month-nav" aria-label="month">
+  <a class="icon-btn" href="{{ url }}m={{ p.shift(-1).key }}" aria-label="the month before">{{ icon('arrow-left') }}</a>
+  <h1>{{ p.name }}{% if p.range_text %}<small>{{ p.range_text }}</small>{% endif %}</h1>
+  <a class="icon-btn" href="{{ url }}m={{ p.shift(1).key }}" aria-label="the month after">{{ icon('arrow-right') }}</a>
+  {% if not is_now %}<a class="btn btn-plain btn-sm" href="{{ url.rstrip('?&') }}">this month</a>{% endif %}
+</nav>
+{%- endmacro %}
+
+{# one transaction in a list #}
+{% macro tx_row(r, pick=False, show_day=False) -%}
+{% set first = r.splits[0] if r.splits else none %}
+<li class="tx-row">
+  {% if pick %}<input type="checkbox" name="id" value="{{ r.id }}" form="bulk" aria-label="pick {{ r.title }}">{% endif %}
+  <a class="tx-link" href="/transactions/{{ r.id }}"{% if r.kind != 'adjustment' and not r.deleted_at %} data-dialog{% endif %}>
+    {% if r.kind == 'transfer' %}{{ cat_dot('move', 'lav') }}{% elif r.kind == 'adjustment' %}{{ cat_dot('check', 'cream') }}{% elif r.splits|length > 1 %}{{ cat_dot('grid', 'cream') }}{% else %}{{ cat_dot(first.icon if first else '', first.color if first else '') }}{% endif %}
+    <span class="tx-main"><b>{{ r.title }}</b>
+      <span class="tx-sub">{% if show_day %}<span>{{ r.date|day }}</span>{% endif %}
+        {% if r.kind == 'transfer' %}<span>{{ r.account.name }} → {{ r.to_account.name }}</span>{% else %}
+        {% if r.splits|length > 1 %}<span>{{ r.splits|map(attribute='cat')|map('default', 'no category', true)|join(', ') }}</span>{% elif first %}{% if first.cat %}{% if first.cat != r.title %}<span>{{ first.cat }}</span>{% endif %}{% else %}<span class="no-cat">no category yet</span>{% endif %}{% endif %}
+        <span>{{ r.account.name }}</span>{% endif %}
+        {% if r.note %}<span class="tx-note">{{ r.note }}</span>{% endif %}
+        {% for g in r.tags %}<span class="tx-tag">#{{ g.name }}</span>{% endfor %}</span></span>
+    <span class="tx-amount {{ 'plus' if r.kind == 'income' or (r.kind == 'expense' and r.amount < 0) or (r.kind == 'adjustment' and r.amount > 0) }} {{ 'calm' if r.kind == 'transfer' }}">
+      {%- if r.kind == 'expense' %}{{ (-r.amount)|money(true) }}{% elif r.kind == 'transfer' %}{{ r.amount|money }}{% else %}{{ r.amount|money(true) }}{% endif -%}
+      {% if r.from_amount is not none %}<small class="own">{{ r.from_amount|abs|money(false, r.account.currency) }}</small>{% elif r.to_account and r.to_account.currency != me.currency %}<small class="own">{{ r.to_amount|money(false, r.to_account.currency) }}</small>{% endif %}
+    </span>
+  </a>
+</li>
+{%- endmacro %}
+
+{# one due payment, with its paw to tick #}
+{% macro pay_row(o, back='/month') -%}
+<li class="pay-row s-{{ 'late' if o.late else o.status }}" id="{{ 'pay-' ~ o.id if o.id else '' }}">
+  {% if o.id %}
+  <form method="post" action="/month/{{ o.id }}/{{ 'pay' if o.status == 'due' else 'undo' }}" hx-post="/month/{{ o.id }}/{{ 'pay' if o.status == 'due' else 'undo' }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-select-oob="#toast">
+    {{ csrf_field() }}{{ back_field(back) }}
+    <button class="paw-check" aria-pressed="{{ 'true' if o.status == 'paid' else 'false' }}" aria-label="{{ ('mark ' ~ o.name ~ ' as ' ~ ('received' if o.kind == 'income' else 'paid')) if o.status == 'due' else ('undo ' ~ o.name) }}">{{ icon('paw') }}</button>
+  </form>
+  {% else %}<span class="paw-check off" title="too far ahead to tick">{{ icon('paw') }}</span>{% endif %}
+  <a class="pay-main" {% if o.id %}href="{{ '/transactions/' ~ o.tx_id if o.status == 'paid' and o.tx_id else '/month/' ~ o.id }}"{% else %}href="/{{ 'installments' if o.kind in ('installment', 'loan') else 'repeating' }}/{{ o.schedule_id }}"{% endif %} data-dialog>
+    <span class="tx-main"><b>{{ o.name }}</b>
+      <span class="tx-sub"><span class="{{ 'late' if o.late }}">{{ o.due_on|day }}</span><span>{{ o.account_name }}{% if o.to_name %} → {{ o.to_name }}{% endif %}</span>
+        {% if o.number %}<span class="mini-badge">{{ icon('steps', 'tiny') }} {{ o.number }} of {{ o.total_count }}</span>{% endif %}
+        {% if o.on_card %}<span class="mini-badge">{{ icon('card', 'tiny') }} on the card</span>{% endif %}
+        {% if o.autopay and o.status == 'due' %}<span class="mini-badge">{{ icon('repeat', 'tiny') }} automatic</span>{% endif %}
+        {% if o.paid and o.status == 'due' %}<span class="mini-badge">{{ o.paid|money }} paid so far</span>{% endif %}</span></span>
+    <span class="tx-amount {{ 'plus' if o.kind == 'income' }}">{{ 'about ' if o.is_estimate and o.status == 'due' }}{{ (o.left if o.status == 'due' else (o.paid or o.amount))|money }}</span>
+  </a>
+</li>
+{%- endmacro %}
+
+{# a budget as a shelf: spent, what's still coming, and a paw where today is #}
+{% macro shelf_bar(b, now=True) -%}
+<div class="shelf-bar st-{{ b.state }}" role="img" aria-label="{{ b.pct|round|int }}% used{% if now %}, {{ b.pace|round|int }}% of the month is over{% endif %}">
+  <span class="fill" style="width: {{ [b.pct, 100]|min|round(1) }}%"></span>
+  {% if b.soon_pct %}<span class="soon" style="left: {{ [b.pct, 100]|min|round(1) }}%; width: {{ b.soon_pct|round(1) }}%"></span>{% endif %}
+  {% if now %}<span class="pace" style="left: {{ b.pace|round(1) }}%">{{ icon('paw') }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{# paw prints in the snow: filled in for what's paid #}
+{% macro paws(done, total) -%}
+{% if total <= 36 %}<span class="tracks" style="--n: {{ [total, 12]|min }}" role="img" aria-label="{{ done }} of {{ total }} paid">{% for i in range(total) %}{{ icon('paw', 'on' if i < done else '') }}{% endfor %}</span>
+{% else %}<span class="snow-bar" role="img" aria-label="{{ done }} of {{ total }} paid"><i style="width: {{ (done * 100 / total)|round(1) }}%"></i></span>{% endif %}
+{%- endmacro %}
+
+{% macro insight_list(items) -%}
+{% if items %}<ul class="insights">{% for x in items %}<li>{{ icon(x.icon) }}<a class="grow" href="{{ x.url }}">{{ x.text|veil }}</a><form method="post" action="/insights/dismiss">{{ csrf_field() }}<input type="hidden" name="key" value="{{ x.key }}"><button class="icon-btn" aria-label="don't show this again" title="don't show this again">{{ icon('x') }}</button></form></li>{% endfor %}</ul>{% endif %}
+{%- endmacro %}

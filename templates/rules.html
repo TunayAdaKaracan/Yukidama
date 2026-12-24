@@ -1,0 +1,10 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, cat_dot, post with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}rules · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('bulb') }}rules</h1><a class="btn btn-ice btn-sm push" href="/rules/new" data-dialog>{{ icon('plus') }}add one</a></div>
+{% if offers %}<section class="panel hint"><h2>{{ icon('sparkle') }}Kutup noticed</h2><ul class="tx-list">{% for o in offers %}<li class="tx-row"><span class="tx-link"><span class="tx-main"><b>{{ o.name }}</b><span class="tx-sub"><span>{{ o.n }} times in {{ o.cat }}, {{ o.open }} without a category</span></span></span></span><a class="btn btn-mint btn-sm" data-dialog href="/rules/new?{{ {'text': o.name, 'category': o.category_id}|urlencode }}">make a rule</a></li>{% endfor %}</ul></section>{% endif %}
+{% if rules %}<section class="panel"><ul class="tx-list">{% for r in rules %}<li class="tx-row"><a class="tx-link" href="/rules/{{ r.id }}" data-dialog>{{ cat_dot('move' if r.other else r.icon or 'pencil', 'lav' if r.other else r.color or 'cream') }}<span class="tx-main"><b>contains “{{ r.text }}”</b><span class="tx-sub"><span>→ {% if r.other %}a transfer with {{ r.other }} (bank files){% else %}{{ [r.cat, 'called “' ~ r.rename ~ '” in bank files' if r.rename]|select|join(', ') }}{% endif %}</span></span></span></a></li>{% endfor %}</ul></section>
+{% else %}<section class="panel empty">{{ kutup.list(140) }}<p>“if the name contains <i>migros</i>, it's groceries.” Rules sort things for you.</p><a class="btn btn-fox" href="/rules/new" data-dialog>{{ icon('plus') }}make the first one</a></section>{% endif %}
+<p class="small muted center">rules give a category to anything you add or import without one. They never change a category you picked yourself.</p>
+{% endblock %}

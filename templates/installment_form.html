@@ -1,0 +1,41 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, back_field, error_line, cat_options, account_options, post, paws with context %}
+{% block title %}{{ v.name or 'pay monthly' }} · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow form-panel">
+  <h1>{{ icon('bank' if v.kind == 'loan' else 'steps') }}{{ d.name if d else ('a loan' if v.kind == 'loan' else 'paying monthly') }}</h1>
+  {% if d %}
+  <p class="muted">{{ d.done }} of {{ d.total_count }} paid · {{ d.left|money }} left{% if d.owed != d.left %} ({{ d.owed|money }} without future interest){% endif %}{% if d.extra and d.extra > 0 %} · {{ d.extra|money }} more than paying at once{% endif %}</p>
+  {{ paws(d.done, d.total_count) }}{% endif %}
+  {{ error_line(error) }}
+  <form method="post" action="/installments/{{ d.id if d else 'new' }}" {% if not d %}data-tx data-kind="{{ v.kind }}" hx-get="/installments/preview" hx-trigger="load, input delay:350ms, change" hx-params="not csrf,back" hx-target="#plan-preview" hx-sync="this:replace"{% endif %}>{{ csrf_field() }}{{ back_field(back) }}
+    {% if not d %}<div class="seg" role="radiogroup" aria-label="what is it?">{% for k, ic, n in [('installment', 'steps', 'something I bought'), ('loan', 'bank', 'a loan')] %}<label><input type="radio" name="kind" value="{{ k }}"{{ ' checked' if v.kind == k }}><span>{{ icon(ic) }}{{ n }}</span></label>{% endfor %}</div>{% endif %}
+    <div class="two-col">
+      <label class="field"><span>what is it</span><input type="text" name="name" value="{{ v.name or '' }}" maxlength="80" required {{ 'autofocus' if not d }}></label>
+      <label class="field"><span>paid from</span><select name="account_id">{{ account_options(accounts, v.account_id) }}</select></label>
+      {% if not d %}
+      <label class="field"><span>I know</span><select name="mode"><option value="total">the whole amount</option><option value="each"{{ ' selected' if v.mode == 'each' }}>one payment</option></select></label>
+      <label class="field"><span>amount</span><input type="text" name="amount" value="{{ v.amount or '' }}" inputmode="decimal" required></label>
+      <label class="field"><span>how many payments</span><input type="number" name="count" value="{{ v.count or '' }}" min="2" max="480" required></label>
+      <label class="field"><span>the next payment is on</span><input type="date" name="next_date" value="{{ v.next_date or '' }}" required></label>
+      <label class="field"><span>the next payment is number</span><input type="number" name="number" value="{{ v.number or 1 }}" min="1" max="480"></label>
+      <label class="field" data-for="installment"><span>price if paid at once (if you know)</span><input type="text" name="price" value="{{ v.price or '' }}" inputmode="decimal"></label>
+      {% endif %}
+      {% if not d or d.kind == 'loan' %}<label class="field"{% if not d %} data-for="loan"{% endif %}><span>interest, % a year (if you know)</span><input type="text" name="rate" value="{{ v.rate or '' }}" inputmode="decimal"></label>{% endif %}
+      <label class="field"><span>category</span><select name="category_id">{{ cat_options(expense, v.category_id) }}</select></label>
+    </div>
+    <label class="check"><input type="checkbox" name="autopay" value="1"{{ ' checked' if v.autopay|string == '1' }}>it's paid automatically: mark it as paid for me on the day</label>
+    {% if d %}<label class="field"><span>notes</span><textarea name="notes" rows="2" maxlength="1000">{{ v.notes or '' }}</textarea></label>{% endif %}
+    {% if not d %}<div id="plan-preview" class="preview-box"></div>{% endif %}
+    <div class="form-actions"><button class="btn btn-fox">save</button></div>
+  </form>
+  {% if d %}
+  <details class="extra"><summary>every payment</summary><ul class="wallet-lines">{% for x in d.payments %}<li class="{{ 'faded' if x.status in ('skipped', 'gone') }}"><span class="mono small">{{ x.n }}.</span><span class="grow {{ 'late' if x.late }}">{{ x.due_on|day(true) }}</span><span class="small muted">{{ {'paid': 'paid', 'skipped': 'skipped', 'gone': 'not needed', 'due': ''}[x.status] }}</span><b class="num">{{ x.amount|money }}</b></li>{% endfor %}</ul></details>
+  {% if d.live %}<details class="extra"><summary>pay it all off now, or return the item</summary>
+    <form method="post" action="/installments/{{ d.id }}/close" data-confirm="close “{{ d.name }}”? No more payments will be due.">{{ csrf_field() }}
+      <div class="two-col"><label class="field"><span>amount</span><input type="text" name="amount" value="{{ d.owed|typed }}" inputmode="decimal" required></label>
+      <label class="field"><span>what happens</span><select name="refund"><option value="">I pay this now</option><option value="1">I get this back</option></select></label></div>
+      <div class="form-actions"><button class="btn btn-mint btn-sm">close it</button></div></form></details>{% endif %}
+  <div class="below-form">{{ post('/installments/' ~ d.id ~ '/delete', 'delete', 'btn btn-plain btn-sm danger', 'trash', confirm='delete “' ~ d.name ~ '”? What you already paid stays in your transactions.') }}</div>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, back_field, account_options, post, error_line with context %}
+{% block title %}{{ o.name }} · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow form-panel">
+  <h1>{{ icon('clipboard') }}{{ o.name }}</h1>
+  <p class="muted">{{ 'expected' if o.kind == 'income' else 'due' }} {{ o.due_on|day }} · {{ o.amount|money }}{% if o.paid %} · {{ o.paid|money }} paid so far{% endif %}</p>
+  {% if o.kind == 'card' and o.status == 'due' %}<p class="small muted">this is the card's bill up to {{ o.original_due|day }}. If your bank shows another amount, change it below. Whatever you don't pay now is added to the next bill.</p>{% endif %}
+  {{ error_line('') }}
+  {% if o.status == 'due' %}
+  <form method="post" action="/month/{{ o.id }}/pay">{{ csrf_field() }}{{ back_field(back) }}
+    <div class="three-col">
+      <label class="field"><span>amount</span><input type="text" name="amount" value="{{ o.left|typed }}" inputmode="decimal" required></label>
+      <label class="field"><span>on</span><input type="date" name="date" value="{{ me.today }}" required></label>
+      <label class="field"><span>{{ 'to' if o.kind == 'income' else 'from' }}</span><select name="account_id">{{ account_options(accounts, o.account_id) }}</select></label>
+    </div>
+    <div class="form-actions"><label class="check grow"><input type="checkbox" name="part" value="1">only a part of it</label><button class="btn btn-fox">{{ icon('paw') }}{{ 'it came in' if o.kind == 'income' else 'paid' }}</button></div>
+  </form>
+  <details class="extra"><summary>change just this payment</summary>
+    <form method="post" action="/month/{{ o.id }}/change">{{ csrf_field() }}{{ back_field(back) }}
+      <div class="two-col"><label class="field"><span>amount</span><input type="text" name="amount" value="{{ o.amount|typed }}" inputmode="decimal" required></label>
+      <label class="field"><span>day</span><input type="date" name="due_on" value="{{ o.due_on }}" required></label></div>
+      <div class="form-actions"><button class="btn btn-ice btn-sm">save</button></div></form></details>
+  {% endif %}
+  <div class="below-form">
+    {% if o.status == 'due' %}{{ post('/month/' ~ o.id ~ '/skip', 'skip it this time', back=back) }}{% endif %}
+    {% if o.status != 'due' or o.paid %}{{ post('/month/' ~ o.id ~ '/undo', 'undo ' ~ ('the last payment' if o.paid else o.status), ic='restore', back=back) }}{% endif %}
+    {% if o.kind in ('installment', 'loan') %}<a class="btn btn-plain btn-sm" href="/installments/{{ o.schedule_id }}" data-dialog>{{ icon('steps') }}the whole plan</a>
+    {% elif o.kind == 'card' %}<a class="btn btn-plain btn-sm" href="/accounts/{{ o.to_account_id }}" data-dialog>{{ icon('card') }}the card</a>
+    {% else %}<a class="btn btn-plain btn-sm" href="/repeating/{{ o.schedule_id }}" data-dialog>{{ icon('pencil') }}change this and all later ones</a>{% endif %}</div>
+</section>
+{% endblock %}

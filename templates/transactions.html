@@ -1,0 +1,67 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, month_nav, tx_row, cat_options, account_options with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}{{ 'trash' if f.trash else 'spending' }} · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top">
+  {% if f.trash %}<h1>{{ icon('trash') }}trash</h1><p class="muted small">things stay here for {{ settings.trash_days }} days.</p>
+  {% elif whole_month %}{{ month_nav(f.period, '/transactions?', is_now) }}
+  {% elif one_day %}<h1>{{ icon('calendar') }}{{ one_day|day(true) }}</h1><a class="btn btn-plain btn-sm" href="/transactions?m={{ its_month.key }}">all of {{ its_month.name }}</a>
+  {% else %}<h1>{{ icon('search') }}{{ 'all time' if f.everywhere else 'chosen days' }}</h1><a class="btn btn-plain btn-sm" href="/transactions">this month</a>{% endif %}
+</div>
+
+{% if not f.trash %}
+<form class="panel filters" method="get" action="/transactions" data-auto>
+  {% if not (f.start or f.end) %}<input type="hidden" name="m" value="{{ f.period.key }}">{% endif %}<input type="hidden" name="was" value="{{ f.q or '-' }}">
+  <label class="search">{{ icon('search') }}<input type="search" name="q" value="{{ f.q }}" placeholder="search names, notes, tags…" aria-label="search"></label>
+  {% if not (f.start or f.end) %}<select name="all" aria-label="where to look"><option value="">only {{ f.period.name }}</option><option value="1"{{ ' selected' if f.everywhere }}>all time</option></select>{% endif %}
+  <select name="category" aria-label="category"><option value="">every category</option>{{ cat_options(categories, f.category, none) }}</select>
+  <select name="account" aria-label="account"><option value="">every account</option>{{ account_options(accounts, f.account) }}</select>
+  <select name="kind" aria-label="type"><option value="">everything</option>{% for k, n in [('expense', 'spending'), ('income', 'income'), ('transfer', 'transfers')] %}<option value="{{ k }}"{{ ' selected' if f.kind == k }}>{{ n }}</option>{% endfor %}</select>
+  <details class="more-filters"{{ ' open' if f.tag or f.low or f.high or f.start or f.end or f.none }}><summary>more</summary>
+    <div class="row">
+      {% if tags %}<select name="tag" aria-label="tag"><option value="">every tag</option>{% for g in tags %}<option value="{{ g.id }}"{{ ' selected' if f.tag == g.id }}>#{{ g.name }}</option>{% endfor %}</select>{% endif %}
+      <label>from <input type="date" name="start" value="{{ f.start }}"></label><label>to <input type="date" name="end" value="{{ f.end }}"></label>
+      <label>at least <input type="text" name="low" value="{{ f.low }}" inputmode="decimal" size="6"></label><label>at most <input type="text" name="high" value="{{ f.high }}" inputmode="decimal" size="6"></label>
+      <label class="check"><input type="checkbox" name="none" value="1"{{ ' checked' if f.none }}>no category yet</label>
+    </div></details>
+  <button class="btn btn-ice btn-sm">look</button>
+  {% if f.active %}<a class="btn btn-plain btn-sm" href="/transactions{{ '?m=' ~ f.period.key if whole_month }}">clear</a>{% endif %}
+</form>
+{% endif %}
+
+<div class="list-grid {{ 'solo' if not heat }}">
+  <section class="panel">
+    <div class="row between list-sum"><span class="muted">{{ totals.n }} transaction{{ '' if totals.n == 1 else 's' }}</span>
+      <span>{% if totals.received %}in <b class="plus">{{ totals.received|money(true) }}</b> · {% endif %}spent <b>{{ totals.spent|money }}</b>{% if totals.n and not f.trash %} · <a href="{{ f.url(page=1)|replace('/transactions', '/export/transactions.csv', 1) }}" download title="this list as a CSV for a spreadsheet">{{ icon('download', 'tiny') }} CSV</a>{% endif %}</span></div>
+    {% if elsewhere %}<p class="hint-line">this is only {{ f.period.name }}. <a href="{{ f.url(all='1', page=1) }}"><b>{{ elsewhere }} more</b> in other months →</a></p>{% endif %}
+    {% if days and not f.trash %}<label class="check pick-all" data-pick-all data-n="{{ totals.n }}" hidden><input type="checkbox"><span>select all</span></label>{% endif %}
+    {% for d, spent, rows in days %}
+    <h2 class="day-head" id="d-{{ d }}"><span>{{ d|day }}</span>{% if spent %}<span class="num">{{ spent|money }}</span>{% endif %}</h2>
+    <ul class="tx-list">{% for r in rows %}{{ tx_row(r, pick=not f.trash) }}{% endfor %}</ul>
+    {% else %}
+    <div class="empty">{% if f.active %}{{ kutup.searching(150) }}<p>{{ t('empty.filtered') }}</p>{% elif f.trash %}{{ kutup.shelf(160) }}<p>{{ t('empty.trash') }}</p>{% else %}{{ kutup.shelf(160) }}<p>{{ t('empty.transactions') }}</p><a class="btn btn-fox" href="/add" data-dialog>{{ icon('plus') }}add something</a>{% endif %}</div>
+    {% endfor %}
+    {% if more or f.page > 1 %}<nav class="row pager">{% if f.page > 1 %}<a class="btn btn-plain btn-sm" href="{{ f.url(page=f.page - 1) }}">newer</a>{% endif %}{% if more %}<a class="btn btn-plain btn-sm" href="{{ f.url(page=f.page + 1) }}">older</a>{% endif %}</nav>{% endif %}
+  </section>
+  {% if heat %}
+  <aside class="panel heat-panel"><h2>{{ icon('calendar') }}day by day</h2>
+    <div class="heat">
+      {% for n in (['m', 't', 'w', 't', 'f', 's', 's'] if me.week_start == 0 else ['s', 'm', 't', 'w', 't', 'f', 's']) %}<span class="heat-name" aria-hidden="true">{{ n }}</span>{% endfor %}
+      {% for h in heat %}{% if h is none %}<span></span>{% elif h.spent %}<a href="/transactions?start={{ h.date }}&amp;end={{ h.date }}" class="heat-day l{{ h.level }} {{ 'now' if h.today }}" title="{{ h.date|day }}: {{ me.show(h.spent) }}" aria-label="{{ h.date|day }}, {{ me.show(h.spent) }}">{{ h.date.day }}</a>
+      {% else %}<span class="heat-day l0 {{ 'now' if h.today }} {{ 'future' if h.future }}">{% if h.future %}{{ h.date.day }}{% else %}{{ icon('snow') }}{% endif %}</span>{% endif %}{% endfor %}
+    </div>
+    <p class="small muted">darker = more spent. A snowflake is a day without spending.</p>
+  </aside>{% endif %}
+</div>
+
+{% if days and not f.trash %}
+<form method="post" action="/transactions/bulk" id="bulk" class="bulk-bar" hidden>{{ csrf_field() }}
+  <b data-bulk-count></b><input type="hidden" name="query" value="{{ f.url(page=1).partition('?')[2] }}"><input type="hidden" name="matching" value="1" disabled data-matching>
+  <button type="button" class="linkish" data-bulk-matching hidden><u>select all {{ totals.n }}, not only this page</u></button>
+  <select name="action" aria-label="what to do" data-bulk-action><option value="category">change category</option><option value="account">change account</option><option value="tag">add tags</option><option value="delete">to the trash</option></select>
+  <span data-act="category"><select name="category_id" aria-label="category"><option value="?">pick a category…</option>{{ cat_options(categories) }}</select></span>
+  <span data-act="account" hidden><select name="account_id" aria-label="account">{{ account_options(accounts) }}</select></span>
+  <span data-act="tag" hidden><input type="text" name="tags" placeholder="holiday, rome" aria-label="tags"></span>
+  <button class="btn btn-fox btn-sm">do it</button><button type="button" class="icon-btn" data-bulk-clear aria-label="untick all">{{ icon('x') }}</button>
+</form>{% endif %}
+{% endblock %}

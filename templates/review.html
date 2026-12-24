@@ -1,0 +1,19 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, month_nav with context %}{% import "partials/kutup.html" as kutup %}{% import "partials/charts.html" as charts with context %}
+{% block title %}{{ p.name }} in review · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top">{{ month_nav(p, '/charts/review?', is_now) }}<a class="btn btn-plain btn-sm push" href="/charts">{{ icon('chart') }}all charts</a></div>
+<section class="panel narrow review">{{ kutup.list(120) }}<h2>{{ 'so far, ' if not r.over }}{{ p.month_name }}</h2>
+{% if r.month.in or r.month.out %}
+<div class="tiles"><div class="tile t-mint"><span>came in</span><b>{{ r.month.in|money }}</b></div><div class="tile t-fox"><span>spent</span><b>{{ r.month.out|money }}</b></div><div class="tile t-ice"><span>{{ 'kept' if r.month.kept >= 0 else 'more out than in' }}</span><b>{{ r.month.kept|abs|money }}</b></div></div>
+<ul class="story">
+{% if r.before.out and r.over %}<li>{{ (r.month.out - r.before.out)|abs|money }} {{ 'less' if r.month.out <= r.before.out else 'more' }} spent than in {{ p.shift(-1).month_name }}.</li>{% endif %}
+{% if r.change and r.over %}<li>the biggest change: <b>{{ r.change.cat.name if r.change.cat else 'things without a category' }}</b>, {{ (r.change.amount - r.change.before)|money(true) }}.</li>{% endif %}
+{% if r.biggest %}<li>the biggest thing you bought: <a href="/transactions/{{ r.biggest.id }}" data-dialog>{{ r.biggest.name or 'something' }}</a>, {{ r.biggest.amount|money }}.</li>{% endif %}
+<li>{{ r.quiet }} day{{ '' if r.quiet == 1 else 's' }} without spending ❄</li>
+{% if r.aside %}<li>{{ r.aside|money }} saved for your goals.</li>{% endif %}
+{% for g in r.goals %}<li><a href="/goals/{{ g.id }}">{{ g.name }}</a> is at {{ g.pct|round|int }}%.</li>{% endfor %}</ul>
+<h2>where it went</h2>{{ charts.bars(cat_bars(r.cats, 'm=' ~ p.key), r.cats[0].amount if r.cats else 0) }}
+<p class="kutup-says">{{ icon('paw') }}{{ r.tip|veil }}</p>
+{% else %}<p class="muted">nothing was written down in this month.</p>{% endif %}</section>
+{% endblock %}

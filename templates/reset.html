@@ -1,0 +1,19 @@
+{% extends layout %}
+{% from "partials/macros.html" import error_line with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}new password · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel login-box">
+  {{ kutup.in_box(180, 'happy' if target else 'dot', lock=True) }}
+  {% if target %}
+  <h1>a new password for {{ target.username }}</h1>
+  {{ error_line(error) }}
+  <form method="post" action="/reset/{{ token }}" class="login-form">
+    <label class="field"><span>new password (8+ characters)</span><input type="password" name="password" autocomplete="new-password" minlength="8" required autofocus></label>
+    <label class="field"><span>and again</span><input type="password" name="again" autocomplete="new-password" minlength="8" required></label>
+    <button class="btn btn-fox">save it</button>
+  </form>
+  {% else %}
+  <h1>that link doesn't work any more</h1><p class="muted">it has been used or has expired. Ask an admin for a new one.</p><a class="btn btn-fox" href="/login">log in</a>
+  {% endif %}
+</section>
+{% endblock %}

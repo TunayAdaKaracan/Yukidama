@@ -1,0 +1,53 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, post with context %}
+{% block title %}settings · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('gear') }}settings</h1><a class="btn btn-ice btn-sm push" href="/settings/reminders">{{ icon('bell') }}reminders</a><a class="btn btn-ice btn-sm" href="/categories">{{ icon('grid') }}categories</a></div>
+<div class="two-rows">
+<form class="panel" method="post" action="/settings"><h2>{{ icon('user') }}you</h2>{{ csrf_field() }}
+  <label class="field"><span>name</span><input type="text" name="display_name" value="{{ user.display_name }}" maxlength="60" placeholder="{{ user.username }}"></label>
+  <div class="two-col">
+  <label class="field"><span>currency</span><select name="currency"{{ ' disabled' if has_accounts }}>{% for c, (s, _) in currencies.items() %}<option value="{{ c }}"{{ ' selected' if c == me.currency }}>{{ c }} ({{ s }})</option>{% endfor %}</select>{% if has_accounts %}<small class="muted">can't be changed once you have accounts.</small>{% endif %}</label>
+  <label class="field"><span>numbers</span><select name="number_format"><option value="eu">1.234,56</option><option value="us"{{ ' selected' if me.fmt == 'us' }}>1,234.56</option></select></label>
+  <label class="field"><span>your month starts on day</span><input type="number" name="month_start_day" min="1" max="28" value="{{ me.start_day }}"></label>
+  <label class="field"><span>your week starts on</span><select name="week_start"><option value="0">monday</option><option value="6"{{ ' selected' if me.week_start == 6 }}>sunday</option></select></label></div>
+  <label class="field"><span>time zone</span><input type="text" name="timezone" value="{{ me.tz.key }}" required></label>
+  <div class="form-actions"><button class="btn btn-fox">save</button></div></form>
+<section class="panel" id="tags"><h2>{{ icon('sparkle') }}tags</h2>
+  {% for g in tags %}<form method="post" action="/tags/{{ g.id }}" class="row tag-line">{{ csrf_field() }}<span class="cat-dot c-{{ g.color }}">#</span><input type="text" name="name" value="{{ g.name }}" maxlength="30" aria-label="tag name" required>
+    <select name="color" aria-label="colour">{% for c in colors %}<option{{ ' selected' if c == g.color }}>{{ c }}</option>{% endfor %}</select><a class="small muted" href="/transactions?tag={{ g.id }}&all=1">{{ g.n }}×</a><button class="icon-btn" aria-label="save">{{ icon('check') }}</button><button class="icon-btn danger" name="delete" value="1" aria-label="delete {{ g.name }}">{{ icon('trash') }}</button></form>
+  {% else %}<p class="muted">tags are labels like #holiday. Type one when you add spending, for example “12 pizza #holiday”, and it shows up here.</p>{% endfor %}</section>
+<section class="panel" id="currencies"><h2>{{ icon('globe') }}other currencies</h2>
+  {% for r in rates %}<form method="post" action="/settings/rate" class="row rate-line">{{ csrf_field() }}<input type="hidden" name="currency" value="{{ r.code }}"><span class="grow">1 {{ r.code }} = <b>{{ '%.4g'|format(r.rate) if r.rate else '?' }} {{ me.currency }}</b><br><small class="muted">{{ 'typed by you' if r.mine else 'from the European Central Bank' ~ (', ' ~ r.date|day if r.date else '') }}</small></span>
+    <input type="text" name="rate" inputmode="decimal" size="8" value="{{ '%g'|format(r.mine) if r.mine else '' }}" placeholder="your own" aria-label="your own rate for {{ r.code }}"><button class="btn btn-ice btn-sm">save</button></form>
+  {% else %}<p class="muted small">accounts and subscriptions can be in another currency. Pick it when you add one, and everything still adds up in {{ me.currency }}.</p>{% endfor %}
+  {% if rates %}<p class="small muted">leave it empty to use the official rate. A new rate doesn't change what you already added.</p>{% endif %}</section>
+<section class="panel" id="keys"><h2>{{ icon('key') }}API keys</h2><p class="small muted">only needed if you want a phone shortcut or a script to add spending for you.</p>
+  {% if keys %}<ul class="wallet-lines">{% for k in keys %}<li><span class="grow">{{ k.name }}<br><small class="muted">{{ 'can read and write' if k.can_read and k.can_write else 'can only write things down' if k.can_write else 'can only read' }} · {{ 'last used ' ~ (k.last_used_at|ago) if k.last_used_at else 'never used' }}</small></span>{{ post('/settings/keys/' ~ k.id ~ '/delete', 'remove', confirm='remove “' ~ k.name ~ '”? Whatever uses it stops working.') }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" action="/settings/keys" class="key-form">{{ csrf_field() }}<label class="field"><span>a new one, for…</span><input type="text" name="name" maxlength="60" placeholder="my phone" required></label>
+    <div class="row"><label class="check"><input type="checkbox" name="write" value="1" checked>write things down</label><label class="check"><input type="checkbox" name="read" value="1">read my numbers</label><button class="btn btn-ice btn-sm push">make a key</button></div></form></section>
+<section class="panel" id="safety"><h2>{{ icon('lock') }}password</h2>
+  <form method="post" action="/settings/password">{{ csrf_field() }}<input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
+    <label class="field"><span>the one you have</span><input type="password" name="current" autocomplete="current-password" required></label>
+    <div class="two-col"><label class="field"><span>new (8+ characters)</span><input type="password" name="new" minlength="8" autocomplete="new-password" required></label><label class="field"><span>and again</span><input type="password" name="again" minlength="8" autocomplete="new-password" required></label></div>
+    <div class="form-actions"><button class="btn btn-ice">change it</button></div></form></section>
+<section class="panel"><h2>{{ icon('globe') }}where you're logged in</h2><ul class="wallet-lines">{% for s in sessions %}<li><span class="grow">{{ device(s.user_agent) }}<br><small class="muted">{{ s.ip }} · {{ s.last_seen_at|ago }}</small></span>{% if s.id == user.session_id %}<span class="mini-badge">this one</span>{% else %}<form method="post" action="/settings/session">{{ csrf_field() }}<input type="hidden" name="id" value="{{ s.id }}"><button class="btn btn-plain btn-sm">log out</button></form>{% endif %}</li>{% endfor %}</ul></section>
+<section class="panel" id="start-over"><h2>{{ icon('restore') }}start over</h2>
+  <p>this clears everything you've put in: accounts, transactions, the trash, repeating payments, plans, budgets, goals, categories, rules, receipt photos and your reminders list. Then Kutup greets you like the first day. It can't be undone.</p>
+  <p class="small muted">your account stays: your username and password, where you're logged in, your API keys, and where reminders are sent.</p>
+  <form method="post" action="/export/all" class="row" data-download>{{ csrf_field() }}<span class="small muted">want to keep a copy?</span><button class="btn btn-ice btn-sm">{{ icon('archive') }}download all my data first</button></form>
+  <form method="post" action="/settings/start-over" data-confirm="clear everything and start with an empty pantry?">{{ csrf_field() }}<input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
+    <div class="two-col"><label class="field"><span>your password</span><input type="password" name="password" autocomplete="current-password" required></label>
+    <label class="field"><span>type <b>{{ user.username }}</b></span><input type="text" name="username_again" autocomplete="off" autocapitalize="none" spellcheck="false" required></label></div>
+    <div class="form-actions"><button class="btn btn-pink">{{ icon('restore') }}clear everything</button></div></form></section>
+<section class="panel" id="leave"><h2>{{ icon('trash') }}delete my account</h2>
+  {% if user.role == 'owner' %}<p class="small muted">you run this site, so your account can't be deleted here. To clear your own money, use “start over” above. To remove the whole site, stop Yukidama and delete its data folder.</p>
+  {% else %}<p>this removes your account and everything in it: accounts, transactions, plans, goals, receipt photos, everything. It can't be undone, and nobody can bring it back for you.</p>
+  <form method="post" action="/export/all" class="row" data-download>{{ csrf_field() }}<span class="small muted">want to keep a copy?</span><button class="btn btn-ice btn-sm">{{ icon('archive') }}download all my data first</button></form>
+  <p class="small muted">the server's own daily backups still hold it for up to {{ settings.backup_keep }} days, then it's gone from those too.</p>
+  <form method="post" action="/settings/delete" data-confirm="delete your account and everything in it, for good?">{{ csrf_field() }}<input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
+    <div class="two-col"><label class="field"><span>your password</span><input type="password" name="password" autocomplete="current-password" required></label>
+    <label class="field"><span>type <b>{{ user.username }}</b></span><input type="text" name="username_again" autocomplete="off" autocapitalize="none" spellcheck="false" required></label></div>
+    <div class="form-actions"><button class="btn btn-pink">{{ icon('trash') }}delete my account</button></div></form>{% endif %}</section>
+</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, post with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}goals · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('snow') }}goals</h1><a class="btn btn-ice btn-sm push" href="/goals/new" data-dialog>{{ icon('plus') }}a new goal</a></div>
+{% for a in short %}<p class="warn-line">{{ a.name }} has {{ a.balance|money }}, but your goals there add up to {{ a.marked|money }}. Take {{ a.short|money }} out of a goal, or put money back into the account.</p>{% endfor %}
+{% if goals %}{% if goals|length > 1 %}<section class="panel"><p class="lead"><b>{{ saved|money }}</b> saved for {{ goals|length }} goal{{ '' if goals|length == 1 else 's' }}.</p></section>{% endif %}
+<div class="cards wide-cards">{% for g in goals %}
+<a class="panel goal-card c-{{ g.color }}" href="/goals/{{ g.id }}">{{ kutup.snowball(g.pct, 118) }}
+  <span class="row nowrap">{{ icon(g.icon) }}<b class="sub-name grow">{{ g.name }}</b><span class="num">{{ g.pct|round|int }}%</span></span>
+  <span class="snow-bar"><i style="width: {{ g.pct|round(1) }}%"></i></span>
+  <span class="small">{{ g.saved|money }} of {{ g.target|money }}</span>
+  <span class="small muted">{% if g.done %}done! ♡{% elif g.late %}planned for {{ g.target_date|day(true) }}{% elif g.needed %}{{ g.needed|money }} a month gets you there by {{ g.target_date|day(true) }}{% elif g.arrives %}at this pace: {{ g.arrives|day(true) }}{% else %}save a little to see when you'll get there{% endif %}</span></a>{% endfor %}</div>
+{% else %}<section class="panel empty">{{ kutup.snowball(18, 150) }}<p>what are we saving for?</p><p class="muted small">the money stays in your account. Kutup only marks it as saved, so you don't spend it by accident.</p>
+<div class="row pager"><a class="btn btn-fox" href="/goals/new" data-dialog>{{ icon('plus') }}something I want</a><a class="btn btn-mint" href="/goals/new?kind=emergency" data-dialog>an emergency fund</a><a class="btn btn-ice" href="/goals/new?kind=yearly" data-dialog>a yearly cost</a></div></section>{% endif %}
+
+<section class="panel" id="wishes"><h2>{{ icon('star') }}wishlist</h2><p class="small muted">not sure if you really want something? Add it here. Kutup asks you again later, and then you can save for it or forget it.</p>
+{% if wishes %}<ul class="wallet-lines wish-lines">{% for w in wishes %}<li><span class="grow"><b>{% if w.url %}<a href="{{ w.url }}" target="_blank" rel="noopener noreferrer">{{ w.name }}</a>{% else %}{{ w.name }}{% endif %}</b><br><small class="{{ 'late' if w.ready else 'muted' }}">{{ 'do you still want it?' if w.ready else 'Kutup asks again ' ~ (w.ask_on|day) }}</small></span><b class="num">{{ w.amount|money }}</b>
+<a class="btn {{ 'btn-mint' if w.ready else 'btn-plain' }} btn-sm" data-dialog href="/goals/new?{{ {'name': w.name, 'target': w.amount|typed, 'wish': w.id}|urlencode }}">{{ 'yes, save for it' if w.ready else 'save for it' }}</a>{{ post('/wishes/' ~ w.id ~ '/drop', 'forget it') }}</li>{% endfor %}</ul>{% endif %}
+<details class="extra"{{ ' open' if not wishes }}><summary>add a wish</summary><form method="post" action="/wishes">{{ csrf_field() }}<div class="two-col"><label class="field"><span>what</span><input type="text" name="name" maxlength="60" required></label><label class="field"><span>about how much</span><input type="text" name="amount" inputmode="decimal" required></label><label class="field"><span>ask me again</span><select name="days"><option value="7">in a week</option><option value="14" selected>in two weeks</option><option value="30">in a month</option><option value="90">in three months</option></select></label><label class="field"><span>link (if any)</span><input type="url" name="url" placeholder="https://" maxlength="500"></label></div><div class="form-actions"><button class="btn btn-ice">add it</button></div></form></details></section>
+{% if closed %}<details class="panel archive"><summary>finished and put away ({{ closed|length }})</summary><ul class="wallet-lines">{% for g in closed %}<li><span class="grow"><a href="/goals/{{ g.id }}">{{ g.name }}</a> <small class="muted">{{ 'bought ♡' if g.status == 'used' else 'put away' }}</small></span><b class="num">{{ g.target|money }}</b></li>{% endfor %}</ul></details>{% endif %}
+{% endblock %}

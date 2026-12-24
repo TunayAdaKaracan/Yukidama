@@ -1,0 +1,13 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon with context %}
+{% block title %}your key · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow form-panel"><h1>{{ icon('key') }}here's your key</h1><p>copy it now: Kutup only shows it once.</p>
+  <div class="row nowrap"><input type="text" class="grow mono-input" readonly value="{{ key }}" data-select-all aria-label="the key"><button type="button" class="btn btn-fox btn-sm" data-copy="{{ key }}">{{ icon('copy') }}copy</button></div>
+  {% if write %}<h2>write something down</h2><pre class="code">curl -X POST {{ base }}/api/v1/quick \
+  -H "Authorization: Bearer {{ key[:7] }}…" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "3,50 coffee"}'</pre><p class="small muted">on an iPhone: Shortcuts → “Ask for Input” → “Get Contents of URL” with method POST, that header, and a JSON body with <code>text</code>.</p>{% endif %}
+  <p class="small muted">to read: <code>/api/v1/summary</code>, <code>/api/v1/transactions</code> and <code>/api/v1/accounts</code>.</p>
+  <div class="form-actions"><a class="btn btn-plain" href="/settings#keys">done</a></div></section>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon with context %}
+{% block title %}password link · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow"><h1>{{ icon('link') }}a new password for {{ target.username }}</h1><p>send them this link. It works once, for {{ hours }} hours, and is only shown now.</p>
+<p><code class="wrap">{{ link }}</code></p><div class="form-actions"><button type="button" class="btn btn-mint" data-copy="{{ link }}">copy</button><a class="btn btn-plain" href="/admin">done</a></div></section>
+{% endblock %}

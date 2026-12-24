@@ -1,0 +1,12 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon with context %}{% import "partials/charts.html" as charts with context %}
+{% block title %}can I afford it? · {{ settings.title }}{% endblock %}
+{% block content %}<section class="panel narrow"><h1>{{ icon('coin') }}can I afford it?</h1><div id="afford" class="answer">
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% else %}
+<p class="verdict v-{{ x.verdict }}">{{ {'yes': 'yes, that fits ✧', 'tight': 'possible, but tight.', 'no': 'not right now.'}[x.verdict] }}</p>
+<dl class="sum-list">{% if x.count > 1 %}<dt>{{ x.count }} payments of about</dt><dd>{{ x.payments[-1][1]|money }}</dd>{% endif %}
+{% if x.plan %}<dt>free to spend after buying it <small>now {{ x.safe|money }}. {% if x.from_own >= x.price %}It all comes out of your own money, so your living money isn't touched{% elif x.from_own %}{{ x.from_own|money }} of it comes out of your own money, the rest out of your living money{% else %}It all comes out of your living money{% endif %}.</small></dt><dd class="{{ 'late' if x.safe_after < 0 }}">{{ x.safe_after|money }}</dd>
+<dt>your living money lasts until <small>you need it until {{ x.plan.end|day(true) }}{% if x.plan_before.lasts %}. Without buying it: {{ x.plan_before.lasts|day(true) }}{% endif %}</small></dt><dd class="{{ 'late' if x.plan.short }}">{% if x.plan.lasts %}{{ x.plan.lasts|day(true) }}{% else %}{{ x.plan.scan|day(true) }}+{% endif %}</dd>{% else %}<dt>safe to spend after buying it <small>until {{ x.until|day }}, now {{ x.safe|money }}</small></dt><dd class="{{ 'late' if x.safe_after < 0 }}">{{ x.safe_after|money }}</dd>{% endif %}
+<dt>the least you'll have in the next months <small>on {{ x.after.lowest.date|day }}. Without buying it: {{ x.before.lowest.mid|money }}</small></dt><dd class="{{ 'late' if x.after.lowest.mid < 0 }}">{{ x.after.lowest.mid|money }}</dd></dl>
+{% for s in x.slower %}{% if s.after != s.before %}<p class="small">{{ s.goal.name }}: {% if s.after %}{{ s.after|day(true) }} instead of {{ s.before|day(true) }}, if it comes out of that{% else %}wouldn't grow any more{% endif %}.</p>{% endif %}{% endfor %}
+{{ charts.lines(chart, 'expected balance with this purchase') }}<p class="small muted">this is only a check, nothing was saved.</p>{% endif %}</div>{% if not dialog %}<p><a href="/ahead">← look ahead</a></p>{% endif %}</section>{% endblock %}

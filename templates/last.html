@@ -1,0 +1,72 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, post, error_line with context %}{% import "partials/kutup.html" as kutup %}{% import "partials/charts.html" as charts with context %}
+{% block title %}make it last · {{ settings.title }}{% endblock %}
+{% macro plan_form() %}
+<form method="post" action="/last" class="last-form">{{ csrf_field() }}
+  <div class="two-col">
+    <label class="field"><span>the money has to last until</span><input type="date" name="until_on" value="{{ form.until_on or '' }}" min="{{ me.today }}" required></label>
+    <label class="field"><span>what money comes then?</span><input type="text" name="name" value="{{ form.name or '' }}" maxlength="60" placeholder="scholarship"></label>
+    <label class="field"><span>could it come late?</span><select name="late_weeks">{% for n in late %}<option value="{{ n }}"{{ ' selected' if form.late_weeks|string == n|string }}>{{ 'yes, up to ' ~ n ~ ' weeks' if n else 'no, it comes on time' }}</option>{% endfor %}</select></label>
+    <label class="field"><span>what I spend on living in a month</span><input type="text" name="monthly" value="{{ form.monthly or '' }}" inputmode="decimal" placeholder="food, bus, things for home"></label>
+  </div>
+  <div class="field"><span>which monthly amount should Kutup use?</span><div class="seg" role="radiogroup" aria-label="where the monthly amount comes from">
+    <label><input type="radio" name="pace" value="amount"{{ ' checked' if form.pace == 'amount' }}><span>the one I typed</span></label>
+    <label><input type="radio" name="pace" value="budgets"{{ ' checked' if form.pace == 'budgets' }}><span>my budgets</span></label>
+    <label><input type="radio" name="pace" value="usual"{{ ' checked' if form.pace == 'usual' }}><span>what I usually spend</span></label></div></div>
+  {% if budgets is not none or usual.months %}<p class="small muted">{% if budgets is not none %}your budgets add up to {{ budgets|money }} a month, without repeating payments. {% endif %}{% if usual.months %}You usually spend about {{ usual.typical|money }}, based on {{ "only one month. Better type your own amount for now" if usual.months == 1 else "your last " ~ usual.months ~ " months" }}.{% endif %}</p>{% endif %}
+  <p class="small muted">don't include rent, subscriptions or installments. Kutup already counts everything that's under repeating payments and installments.</p>
+  <div class="form-actions"><button class="btn btn-fox">save</button></div></form>
+{% endmacro %}
+{% macro side(x) %}<li><span class="grow"><a href="/{{ 'installments' if x.kind in ('installment', 'loan') else 'repeating' }}/{{ x.id }}" data-dialog>{{ x.name }}</a><br><small class="muted">{{ x.every }}, next {{ x.next|day }} · {{ x.account_name }}</small></span><b class="num {{ 'plus' if x.kind == 'income' }}">{{ x.amount|money }}</b>{{ post('/last/switch/' ~ x.id, 'just for me' if x.purpose == 'own' else 'living', 'btn btn-sm ' ~ ('btn-pink' if x.purpose == 'own' else 'btn-plain'), 'heart' if x.purpose == 'own' else 'home', title='change ' ~ x.name ~ ' to ' ~ ('living' if x.purpose == 'own' else 'just for me')) }}</li>{% endmacro %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('clock') }}make it last</h1></div>
+{% if over %}<section class="panel hint"><h2>{{ icon('gift') }}did {{ over.title }} come?</h2><p>your plan ended on {{ over.end|day(true) }}. Add the money that came in, then set the next date below.</p><a class="btn btn-mint btn-sm" href="/add?kind=income&back=/last" data-dialog>{{ icon('plus') }}add it</a></section>{% endif %}
+{% if not v %}
+<section class="panel narrow form-panel">
+  <div class="month-fox center">{{ kutup.scope(150) }}</div>
+  <p>for when you live off a scholarship or savings instead of a salary. Say how long the money has to last and what you spend on living. Kutup adds the income still to come, takes off your bills, and shows <b>how much you can spend on whatever you like</b>.</p>
+  {{ error_line(error) }}{{ plan_form() }}</section>
+{% else %}
+{% if v.arrived %}<section class="panel hint"><h2>{{ icon('gift') }}did {{ v.title }} come?</h2><p>it was expected on {{ v.until|day(true) }}. {% if v.late_weeks %}You said it could be late, so the plan runs until {{ v.end|day(true) }}.{% endif %}</p><div class="row"><a class="btn btn-mint btn-sm" href="/add?kind=income&back=/last" data-dialog>{{ icon('plus') }}yes, add it</a><a class="btn btn-plain btn-sm" href="#plan">set a new date</a></div></section>{% endif %}
+<section class="panel safe {{ 'below' if v.short }}">
+  {% if v.unknown %}<h2 class="mini-title">the monthly amount is missing</h2><p>Kutup needs to know what you spend on living in a month. <a href="#plan">Set it below</a>.</p>
+  {% else %}
+  {% if v.short %}<h2 class="mini-title">your money runs out too early</h2><p class="big">{{ v.short|money }}</p>
+  <p>more is needed to last until <b>{{ v.end|day(true) }}</b>. {% if v.lasts and v.lasts >= me.today %}Spending {{ v.daily|money }} a day, it runs out after <b>{{ v.lasts|day(true) }}</b>.{% endif %} {% if v.most > 0 %}Spend at most <b>{{ v.most|money }} a day</b> and it lasts.{% else %}Your bills alone are already more than the money you have.{% endif %}</p>
+  {% else %}<h2 class="mini-title">free to spend on whatever you like</h2><p class="big">{{ s.amount|money }}</p>
+  <p>you can spend all of this and still have {{ v.daily|money }} a day for living until <b>{{ v.end|day(true) }}</b>.</p>{% endif %}
+  <div class="tiles">
+    <div class="tile t-ice"><span>for living, each day</span><b>{{ v.daily|money }}</b><small>{% if v.today_left >= 0 %}{{ v.today_left|money }} left today{% else %}{{ (-v.today_left)|money }} over today{% endif %}</small></div>
+    <div class="tile t-mint"><span>living money lasts until</span><b>{% if v.lasts %}{{ v.lasts|day(true) }}{% else %}{{ v.scan|day(true) }} or longer{% endif %}</b>{% if v.coming and v.alone %}<small>{{ v.alone|day(true) }} if no more income came</small>{% endif %}</div>
+    <div class="tile t-pink"><span>my own pocket</span><b>{{ s.own.amount|money }}</b><small>{{ own_accounts|map(attribute='name')|join(', ') or 'no pocket yet' }}</small></div>
+  </div>
+  <details class="how" {{ 'open' if v.short }}><summary>how Kutup counts</summary><dl class="sum-list">
+    <dt>living money you have now <small>{{ v.accounts|map(attribute='name')|join(', ') or 'no account' }}</small></dt><dd>{{ v.have|money }}</dd>
+    {% if v.aside %}<dt>of that, saved for <a href="/goals">goals</a></dt><dd>{{ (-v.aside)|money }}</dd>{% endif %}
+    {% if v.coming %}<dt>income still to come <small>{{ v.incomes|join(', ') }}</small></dt><dd>{{ v.coming|money(true) }}</dd>{% endif %}
+    <dt>bills until {{ v.end|day(true) }} <small>{{ v.bill_names|join(', ') or 'nothing' }}</small></dt><dd>{{ (-v.bills)|money }}</dd>
+    {% if v.to_goals %}<dt>automatic saving for goals</dt><dd>{{ (-v.to_goals)|money }}</dd>{% endif %}
+    <dt>spending on living <small>{{ v.n_days }} days, {{ v.daily|money }} each</small></dt><dd>{{ (-v.everyday)|money }}</dd>
+    <dt class="total">left on {{ v.end|day(true) }}</dt><dd class="total {{ 'late' if v.final < 0 }}">{{ v.final|money }}</dd>
+    {% if v.held and not v.short %}<dt>needed before then <small>your income comes in bit by bit. On {{ v.lowest.date|day(true) }} only {{ v.lowest.left|money }} is left over, so that's the most you can spend now</small></dt><dd>{{ (-v.held)|money }}</dd>{% endif %}
+    {% if not v.short %}<dt class="total">living money you don't need</dt><dd class="total">{{ v.extra|money }}</dd>
+    {% if s.own.amount %}<dt>in your own pocket <small>after its bills</small></dt><dd>{{ s.own.amount|money(true) }}</dd>{% endif %}{% endif %}</dl></details>
+  {% endif %}
+</section>
+{% if chart %}<section class="panel"><h2>{{ icon('chart') }}your living money, day by day</h2>{{ charts.lines(chart, 'what is left for living until the date') }}<p class="small muted">if you spend {{ v.daily|money }} every day and all income comes on time.</p></section>{% endif %}
+{% endif %}
+{% if has_living or own_accounts %}
+<div class="list-grid even last-grid">
+<section class="panel"><h2>{{ icon('heart') }}just for me</h2>
+  {% if own_accounts %}<ul class="wallet-lines">{% for a in own_accounts %}<li><a class="grow" href="/transactions?account={{ a.id }}&all=1">{{ a.name }}</a><b class="num">{{ a.balance|money }}</b></li>{% endfor %}</ul>
+  {% if v and v.extra %}<form method="post" action="/last/take">{{ csrf_field() }}<div class="two-col"><label class="field"><span>move spare living money here</span><input type="text" name="amount" value="{{ v.extra|typed }}" inputmode="decimal" required></label>{% if own_accounts|length > 1 %}<label class="field"><span>into</span><select name="to">{% for a in own_accounts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>{% endif %}</div><div class="form-actions"><button class="btn btn-pink">move it</button></div></form><p class="small muted">this is optional. It only helps you keep the two apart.</p>{% endif %}
+  <p class="small muted">when you buy something for yourself, pick “{{ own_accounts[0].name }}” as the account.</p>
+  {% else %}<p class="small">make a separate pocket for hobbies and treats. Nothing changes at your bank: Kutup just stops counting that money as living money.</p>
+  <form method="post" action="/last/pocket">{{ csrf_field() }}<div class="two-col"><label class="field"><span>name</span><input type="text" name="name" value="just for me" maxlength="60"></label><label class="field"><span>start with (optional)</span><input type="text" name="amount" inputmode="decimal" placeholder="0"></label></div><div class="form-actions"><button class="btn btn-pink">{{ icon('plus') }}make the pocket</button></div></form>{% endif %}</section>
+<section class="panel"><h2>{{ icon('coin') }}what is each income for? <a class="more" href="/repeating/new?kind=income&back=/last" data-dialog>add income →</a></h2>
+  {% if incomes %}<ul class="wallet-lines">{% for x in incomes %}{{ side(x) }}{% endfor %}</ul><p class="small muted">press the button to switch. “living” counts towards your living money, “just for me” goes into your own pocket.</p>
+  {% else %}<p class="muted">no repeating income yet. If your family sends you money every month, add each person separately.</p>{% endif %}
+  {% if payments %}<details class="numbers"><summary>which money pays for what ({{ payments|length }})</summary><ul class="wallet-lines">{% for x in payments %}{{ side(x) }}{% endfor %}</ul></details>{% endif %}</section>
+</div>{% endif %}
+{% if v %}<section class="panel" id="plan"><h2>{{ icon('pencil') }}the plan</h2>{{ error_line(error) }}{{ plan_form() }}<div class="below-form">{{ post('/last/stop', 'stop this plan', 'btn btn-plain btn-sm danger', 'x', confirm='stop the plan? Your money and accounts stay as they are.') }}</div></section>{% endif %}
+{% endblock %}

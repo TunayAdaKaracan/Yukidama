@@ -1,0 +1,268 @@
+{# Kutup the arctic fox, pantry edition. Same drawing style as the blog (the head is the #k-head symbol in sprite.html).
+   Decorative only: every pose is aria-hidden. #}
+
+{% macro head(x=32, y=2, w=96, eyes='happy', cls='', ears=True) -%}
+<g class="k-head {{ cls }}">
+  <use href="#k-head{{ '' if ears else '-noears' }}" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ (w * 110 / 120)|round(1) }}"/>
+  <use class="k-eyes" href="#k-eyes-{{ eyes }}" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ (w * 110 / 120)|round(1) }}"/>
+</g>
+{%- endmacro %}
+
+{% macro tail(d='M100 130Q150 134 140 84', tip=(140, 84)) -%}
+<g class="k-tail">
+  <path d="{{ d }}" fill="none" stroke="#5B4B4B" stroke-width="30" stroke-linecap="round"/>
+  <path d="{{ d }}" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round"/>
+  <circle cx="{{ tip[0] }}" cy="{{ tip[1] }}" r="11" fill="#CDE7F7"/>
+</g>
+{%- endmacro %}
+
+{# a cardboard box with Kutup peeking out, paws on the edge. eyes: happy (drop overlay) / sleepy (empty folder) #}
+{% macro in_box(size=180, eyes='happy', zzz=False, cls='', lock=False) -%}
+<svg class="kutup kutup-box {{ cls }}" viewBox="0 0 180 150" width="{{ size }}" height="{{ (size * 150 / 180)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  <path d="M30 76 14 52 76 46 90 70Z" fill="#E9C99A" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M150 76 166 52 104 46 90 70Z" fill="#E9C99A" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="30" y="66" width="120" height="16" fill="#C9A06E" stroke="#5B4B4B" stroke-width="3"/>
+  {{ head(42, 8, 96, eyes) }}
+  <path d="M26 78H154L148 146H32Z" fill="#F3D9B1" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M78 78h24v68H78Z" fill="#FFF4E3" opacity=".7"/>
+  <path d="M78 78v68M102 78v68" stroke="#E3BE8A" stroke-width="2"/>
+  <circle cx="126" cy="116" r="13" fill="none" stroke="#F58FB5" stroke-width="2.6" stroke-dasharray="3 3"/>
+  <g transform="translate(126 116) scale(.62)" fill="#F58FB5"><use href="#i-paw" x="-12" y="-12" width="24" height="24"/></g>
+  <path d="M40 102h22M40 110h16" stroke="#C9A06E" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="62" cy="79" rx="10" ry="6.5" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  <ellipse cx="118" cy="79" rx="10" ry="6.5" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  <path d="M57 77v4M62 76v5M67 77v4M113 77v4M118 76v5M123 77v4" stroke="#5B4B4B" stroke-width="2" stroke-linecap="round"/>
+  {% if lock %}
+  <g class="k-lock">
+    <path d="M78 112v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#5B4B4B" stroke-width="4"/>
+    <rect x="72" y="110" width="36" height="28" rx="6" fill="#FFC79E" stroke="#5B4B4B" stroke-width="3"/>
+    <circle cx="90" cy="122" r="3.4" fill="#5B4B4B"/><path d="M90 124v6" stroke="#5B4B4B" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g class="k-knock" fill="none" stroke="#F58FB5" stroke-width="2.6" stroke-linecap="round"><path d="M150 92q6 6 0 12M158 86q10 12 0 24"/></g>
+  {% endif %}
+  {% if zzz %}
+  <g class="zzz" font-family="Baloo 2, Nunito, sans-serif" font-weight="700" fill="#96C8EB">
+    <text x="132" y="30" font-size="20">z</text><text x="148" y="16" font-size="15">z</text><text x="160" y="5" font-size="11">z</text>
+  </g>
+  {% endif %}
+</svg>
+{%- endmacro %}
+
+{# sniffing with a magnifying glass (search, 404 "lost in the snow") #}
+{% macro searching(size=170, cls='') -%}
+<svg class="kutup kutup-searching {{ cls }}" viewBox="0 0 160 140" width="{{ size }}" height="{{ (size * 140 / 160)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  {{ tail('M96 128Q146 132 138 84', (138, 84)) }}
+  <ellipse cx="74" cy="110" rx="34" ry="28" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  {{ head(22, 8, 92, 'dot') }}
+  <path d="M106 112l22 22" stroke="#5B4B4B" stroke-width="9" stroke-linecap="round"/>
+  <path d="M106 112l22 22" stroke="#FFB37C" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="94" cy="100" r="17" fill="#E8F3FB" fill-opacity=".75" stroke="#5B4B4B" stroke-width="3.4"/>
+  <path d="M86 92q4-5 10-4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="94" cy="122" rx="8" ry="5.5" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+</svg>
+{%- endmacro %}
+
+{# the parcel tipped over, a sorry Kutup (500) #}
+{% macro oops(size=190, cls='') -%}
+<svg class="kutup kutup-oops {{ cls }}" viewBox="0 0 180 150" width="{{ size }}" height="{{ (size * 150 / 180)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  {{ tail('M60 138Q12 140 22 96', (22, 96)) }}
+  <ellipse cx="78" cy="116" rx="34" ry="30" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  {{ head(30, 8, 92, 'sorry') }}
+  <g transform="rotate(18 140 120)">
+    <rect x="114" y="98" width="52" height="42" rx="4" fill="#F3D9B1" stroke="#5B4B4B" stroke-width="3"/>
+    <path d="M114 98l8-12h52l-8 12Z" fill="#E9C99A" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M136 98v42" stroke="#FFF4E3" stroke-width="7"/>
+  </g>
+  <g class="smoke" fill="#FFF4E3" stroke="#5B4B4B" stroke-width="2"><circle cx="150" cy="86" r="4"/><circle cx="160" cy="76" r="5"/><circle cx="170" cy="64" r="4"/></g>
+  <ellipse cx="108" cy="114" rx="8" ry="5.5" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+</svg>
+{%- endmacro %}
+
+{# header: Kutup in a scarf, holding a coin purse #}
+{% macro purse(size=110, cls='') -%}
+<svg class="kutup kutup-courier {{ cls }}" viewBox="0 0 160 150" width="{{ size }}" height="{{ (size * 150 / 160)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  {{ tail('M62 132Q12 136 20 88', (20, 88)) }}
+  <ellipse cx="80" cy="114" rx="36" ry="32" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  <g class="k-head-wrap">
+    {# the ears are drawn on their own (behind the head and cap) so they can flick on hover, like the blog's fox #}
+    <g class="k-ear k-ear-l"><g transform="translate(32 6) scale(.8)" stroke="#5B4B4B" stroke-width="3.4" stroke-linejoin="round">
+      <path d="M13 50 22 1 53 30Z" fill="#fff"/><path d="M21 38 25 12 42 29Z" fill="#FFC9DE" stroke="none"/></g></g>
+    <g class="k-ear k-ear-r"><g transform="translate(32 6) scale(.8)" stroke="#5B4B4B" stroke-width="3.4" stroke-linejoin="round">
+      <path d="M107 50 98 1 67 30Z" fill="#fff"/><path d="M99 38 95 12 78 29Z" fill="#FFC9DE" stroke="none"/></g></g>
+    {{ head(32, 6, 96, 'happy', 'k-awake', ears=False) }}
+    <g class="k-sleepy-face">{{ head(32, 6, 96, 'sleepy', ears=False) }}</g>
+    <g class="k-nightcap">{# up late #}
+      <path d="M44 40Q52 2 92 4 132 8 142 44 122 22 116 40Q80 26 44 40Z" fill="#DCCFF5" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M42 42Q80 24 118 42" fill="none" stroke="#5B4B4B" stroke-width="13" stroke-linecap="round"/><path d="M42 42Q80 24 118 42" fill="none" stroke="#FFF4E3" stroke-width="7.500" stroke-linecap="round"/><circle cx="143" cy="49" r="8" fill="#FFF4E3" stroke="#5B4B4B" stroke-width="3"/></g>
+    <g class="k-scarf">{# earmuffs, for when it snows #}
+      <path d="M40 46Q80 -8 120 46" fill="none" stroke="#5B4B4B" stroke-width="7"/><path d="M40 46Q80 -8 120 46" fill="none" stroke="#FFC9DE" stroke-width="3"/>
+      <circle cx="39" cy="52" r="10" fill="#FFC9DE" stroke="#5B4B4B" stroke-width="3"/><circle cx="121" cy="52" r="10" fill="#FFC9DE" stroke="#5B4B4B" stroke-width="3"/>
+    </g>
+  </g>
+  <g>
+    <path d="M44 84Q80 100 116 84L118 95Q80 112 42 95Z" fill="#FFC9DE" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M56 93l3-6M68 97l2-7M80 98l1-7M92 97l-1-7M104 93l-2-6" stroke="#F58FB5" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g class="k-purse">
+    <path d="M100 122q-6 22 20 22t20-22Z" fill="#FFB37C" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M100 122q20-10 40 0" fill="none" stroke="#5B4B4B" stroke-width="6" stroke-linecap="round"/><path d="M100 122q20-10 40 0" fill="none" stroke="#FFF4E3" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="117" cy="113" r="3.4" fill="#FFF4E3" stroke="#5B4B4B" stroke-width="2.4"/><circle cx="124" cy="113" r="3.4" fill="#FFF4E3" stroke="#5B4B4B" stroke-width="2.4"/>
+    <g transform="translate(120 133) scale(.44)" color="#fff" fill="#fff"><use href="#i-paw" x="-12" y="-12" width="24" height="24"/></g>
+  </g>
+  <ellipse cx="62" cy="142" rx="9" ry="6" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  <ellipse cx="92" cy="143" rx="9" ry="6" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  <g class="k-mug">
+    <path d="M6 120h20v18a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5Z" fill="#FFF4E3" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+    <path class="k-steam" d="M12 114q-3-4 0-7t0-7M20 114q-3-4 0-7t0-7" fill="none" stroke="#96C8EB" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+</svg>
+{%- endmacro %}
+
+{# asleep on a full pantry shelf (all paid, nothing here) #}
+{% macro shelf(size=190, eyes='sleepy', zzz=True, cls='') -%}
+<svg class="kutup kutup-shelf {{ cls }}" viewBox="0 0 200 160" width="{{ size }}" height="{{ (size * 160 / 200)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  {{ tail('M128 78Q172 82 170 50', (170, 50)) }}
+  <ellipse cx="106" cy="74" rx="44" ry="20" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  {{ head(28, 6, 88, eyes) }}
+  <rect x="14" y="90" width="172" height="9" rx="4" fill="#E9C99A" stroke="#5B4B4B" stroke-width="3"/>
+  <path d="M26 99v52M174 99v52" stroke="#5B4B4B" stroke-width="7" stroke-linecap="round"/><path d="M26 99v52M174 99v52" stroke="#E9C99A" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="14" y="142" width="172" height="9" rx="4" fill="#E9C99A" stroke="#5B4B4B" stroke-width="3"/>
+  <g stroke="#5B4B4B" stroke-width="2.6" stroke-linejoin="round">
+    <rect x="40" y="114" width="26" height="28" rx="7" fill="#E8F3FB"/><path d="M41 126h24v9a6 6 0 0 1-6 6H47a6 6 0 0 1-6-6Z" fill="#FFC9DE"/><rect x="43" y="108" width="20" height="7" rx="2" fill="#FFB37C"/>
+    <rect x="76" y="118" width="30" height="24" rx="4" fill="#F3D9B1"/><path d="M91 118v24" stroke="#FFF4E3" stroke-width="6"/>
+    <rect x="118" y="110" width="24" height="32" rx="7" fill="#E8F3FB"/><path d="M119 122h22v13a6 6 0 0 1-6 6h-10a6 6 0 0 1-6-6Z" fill="#C8F0DF"/><rect x="121" y="104" width="18" height="7" rx="2" fill="#DCCFF5"/>
+    <circle cx="157" cy="133" r="8.5" fill="#FFE5A8"/>
+  </g>
+  {% if zzz %}<g class="zzz" font-family="Baloo 2, Nunito, sans-serif" font-weight="700" fill="#96C8EB">
+    <text x="112" y="34" font-size="20">z</text><text x="128" y="20" font-size="15">z</text><text x="140" y="9" font-size="11">z</text></g>{% endif %}
+</svg>
+{%- endmacro %}
+
+{# ticking a list on a clipboard (this month) #}
+{% macro list(size=120, eyes='happy', cls='') -%}
+<svg class="kutup kutup-list {{ cls }}" viewBox="0 0 160 150" width="{{ size }}" height="{{ (size * 150 / 160)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  {{ tail('M62 134Q12 136 20 90', (20, 90)) }}
+  <ellipse cx="76" cy="114" rx="36" ry="32" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  {{ head(26, 4, 96, eyes) }}
+  <g transform="rotate(8 116 118)" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"><rect x="92" y="90" width="46" height="54" rx="6" fill="#FFF4E3"/><rect x="106" y="84" width="18" height="11" rx="4" fill="#FFB37C"/>
+    <g fill="none" stroke-width="2.6" stroke-linecap="round"><path d="m99 106 3 3 5-6M99 119l3 3 5-6" stroke="#4FBF8F"/><path d="M112 107h18M112 120h18M112 133h12M100 133h4"/></g></g>
+  <ellipse cx="96" cy="122" rx="8" ry="6" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+</svg>
+{%- endmacro %}
+
+{# rolling a snowball: it grows with the goal and becomes a snowfox when it's done #}
+{% macro snowball(pct, size=130) -%}
+{% set r = 12 + 26 * ([pct, 100]|min) / 100 %}
+<svg class="kutup kutup-snowball" viewBox="0 0 200 140" width="{{ size }}" height="{{ (size * 140 / 200)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  <path d="M6 130q48-9 96-3t92-1" fill="none" stroke="#CDE7F7" stroke-width="6" stroke-linecap="round"/>
+  {{ tail('M44 122Q4 122 14 82', (14, 82)) }}
+  <ellipse cx="62" cy="106" rx="30" ry="24" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  {{ head(20, 14, 82, 'happy') }}
+  {% if pct >= 100 %}
+  <path d="M134 48 131 28 147 40ZM162 48 165 28 149 40Z" fill="#E8F3FB" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="148" cy="104" r="26" fill="#F4F8FC" stroke="#5B4B4B" stroke-width="3"/><circle cx="148" cy="60" r="21" fill="#F4F8FC" stroke="#5B4B4B" stroke-width="3"/>
+  <circle cx="141" cy="58" r="2.6" fill="#5B4B4B"/><circle cx="155" cy="58" r="2.6" fill="#5B4B4B"/><path d="M144 67q4 4 8 0" fill="none" stroke="#5B4B4B" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M130 78q18 9 36 0" fill="none" stroke="#FFC9DE" stroke-width="7" stroke-linecap="round"/>
+  {% else %}
+  <g transform="translate({{ (92 + r)|round(1) }} {{ (130 - r)|round(1) }})"><circle r="{{ r|round(1) }}" fill="#F4F8FC" stroke="#5B4B4B" stroke-width="3"/><path d="M{{ (-r * 0.5)|round(1) }} {{ (-r * 0.1)|round(1) }}a{{ (r * 0.5)|round(1) }} {{ (r * 0.5)|round(1) }} 0 0 1 {{ (r * 0.5)|round(1) }} {{ (-r * 0.45)|round(1) }}" fill="none" stroke="#CDE7F7" stroke-width="4" stroke-linecap="round"/></g>
+  {% endif %}
+  <ellipse cx="90" cy="112" rx="8" ry="6" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+</svg>
+{%- endmacro %}
+
+{# looking through a telescope (look ahead) #}
+{% macro scope(size=130) -%}
+<svg class="kutup kutup-scope" viewBox="0 0 180 150" width="{{ size }}" height="{{ (size * 150 / 180)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  {{ tail('M50 134Q6 136 16 90', (16, 90)) }}<ellipse cx="68" cy="114" rx="34" ry="30" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>{{ head(18, 14, 92, 'happy') }}
+  <path d="M112 92 100 140M112 92l14 48" stroke="#5B4B4B" stroke-width="4" stroke-linecap="round"/>
+  <g transform="rotate(-24 112 74)" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"><rect x="84" y="66" width="34" height="15" rx="4" fill="#FFB37C"/><rect x="116" y="62" width="40" height="23" rx="5" fill="#DCCFF5"/><rect x="152" y="59" width="8" height="29" rx="3" fill="#FFF4E3"/></g>
+  <path d="m166 16 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" fill="#FFB37C"/>
+</svg>
+{%- endmacro %}
+
+{# under a little umbrella (low balance ahead) #}
+{% macro umbrella(size=130) -%}
+<svg class="kutup kutup-umbrella" viewBox="0 0 180 160" width="{{ size }}" height="{{ (size * 160 / 180)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  {{ tail('M56 146Q10 148 20 104', (20, 104)) }}<ellipse cx="74" cy="126" rx="34" ry="28" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>{{ head(26, 34, 88, 'dot') }}
+  <path d="M122 126V34" stroke="#5B4B4B" stroke-width="5" stroke-linecap="round"/>
+  <path d="M30 40Q88-22 172 34q-14-8-26 2-14-10-26 0-14-10-28 2-14-10-30 2-14-10-32 0Z" fill="#FFC9DE" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+  <g fill="#96C8EB"><path d="M18 62q4 7 0 9-4-2 0-9ZM162 70q4 7 0 9-4-2 0-9ZM150 104q4 7 0 9-4-2 0-9Z"/></g><ellipse cx="118" cy="118" rx="8" ry="6" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+</svg>
+{%- endmacro %}
+
+{# lost in the snow with a map (404, no connection) #}
+{% macro lost(size=190) -%}
+<svg class="kutup kutup-lost" viewBox="0 0 200 156" width="{{ size }}" height="{{ (size * 156 / 200)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  <path d="M150 128V74" stroke="#5B4B4B" stroke-width="7" stroke-linecap="round"/><path d="M150 128V74" stroke="#E9C99A" stroke-width="2.4" stroke-linecap="round"/>
+  <g stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"><path d="M126 58h42l11 9-11 9h-42Z" fill="#F3D9B1"/><path d="M174 82h-38l-10 8 10 8h38Z" fill="#F3D9B1"/></g>
+  <path d="M151 62q5-4 6 0c0 4-5 3-5 7M152 73v.6M147 90h16" fill="none" stroke="#C9A06E" stroke-width="2.6" stroke-linecap="round"/>
+  {{ tail('M44 128Q4 126 14 84', (14, 84)) }}<ellipse cx="70" cy="114" rx="34" ry="30" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>{{ head(22, 8, 92, 'dot') }}
+  <g transform="rotate(-4 74 118)" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"><path d="M42 102 62 97 84 103 106 97V131L84 137 62 131 42 136Z" fill="#FFF4E3"/><path d="M62 97v34M84 103v34" stroke-width="2" stroke="#E3BE8A"/>
+    <path d="M49 124q8-12 18-6t16-6" fill="none" stroke="#F58FB5" stroke-width="2.6" stroke-dasharray="4 4" stroke-linecap="round"/><path d="m92 107 7 7M99 107l-7 7" stroke="#F08A4B" stroke-width="2.8" stroke-linecap="round"/></g>
+  <ellipse cx="42" cy="120" rx="8" ry="6" fill="#fff" stroke="#5B4B4B" stroke-width="3"/><ellipse cx="107" cy="115" rx="8" ry="6" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  <path d="M2 144q22-12 48-6 26-8 52 0 26-10 52-2 24-6 44 6v10H2Z" fill="#E8F3FB" stroke="#CDE7F7" stroke-width="3" stroke-linejoin="round"/>
+  <g fill="#96C8EB"><circle cx="22" cy="30" r="3"/><circle cx="128" cy="24" r="3.4"/><circle cx="184" cy="38" r="3"/><circle cx="108" cy="8" r="2.4"/><circle cx="8" cy="62" r="2.4"/></g>
+</svg>
+{%- endmacro %}
+
+{# at the closed door of the den (registrations closed) #}
+{% macro den(size=190) -%}
+<svg class="kutup kutup-den" viewBox="0 0 200 160" width="{{ size }}" height="{{ (size * 160 / 200)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  <path d="M58 150Q52 20 128 18 204 20 196 150Z" fill="#E8F3FB" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M62 84Q74 34 112 24" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+  <path d="M88 150V96a38 38 0 0 1 76 0v54Z" fill="#E9C99A" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M107 66v84M126 58v92M145 66v84" stroke="#C9A06E" stroke-width="2.4"/>
+  <circle cx="126" cy="84" r="11" fill="#CDE7F7" stroke="#5B4B4B" stroke-width="3"/><path d="M126 73v22M115 84h22" stroke="#5B4B4B" stroke-width="2.4"/>
+  <circle cx="154" cy="116" r="3.6" fill="#FFB37C" stroke="#5B4B4B" stroke-width="2.4"/>
+  <g transform="rotate(-3 126 114)"><path d="M112 104 126 95 140 104" fill="none" stroke="#5B4B4B" stroke-width="2.2"/><rect x="104" y="103" width="44" height="20" rx="5" fill="#FFF4E3" stroke="#5B4B4B" stroke-width="2.6"/><text x="126" y="117" text-anchor="middle" font-family="Baloo 2, Nunito, sans-serif" font-weight="700" font-size="12" fill="#5B4B4B">full ♡</text></g>
+  {{ tail('M22 138Q-14 138 -4 104', (-4, 104)) }}<ellipse cx="46" cy="126" rx="29" ry="25" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>{{ head(6, 34, 80, 'dot') }}
+  <path d="M28 101Q48 113 72 101L73 110Q48 122 27 110Z" fill="#FFC9DE" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="84" cy="120" rx="8" ry="6" fill="#fff" stroke="#5B4B4B" stroke-width="3"/><path d="M92 106q6-4 4-10M84 102q3-4 0-8" fill="none" stroke="#F58FB5" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M-10 152q52-9 104-3t112-1" fill="none" stroke="#CDE7F7" stroke-width="7" stroke-linecap="round"/>
+</svg>
+{%- endmacro %}
+
+{# counting on an abacus (charts) #}
+{% macro abacus(size=130) -%}
+<svg class="kutup kutup-abacus" viewBox="0 0 190 150" width="{{ size }}" height="{{ (size * 150 / 190)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  {{ tail('M46 134Q4 136 14 90', (14, 90)) }}<ellipse cx="66" cy="114" rx="34" ry="30" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>{{ head(16, 12, 92, 'happy') }}
+  <g stroke="#5B4B4B" stroke-width="3"><rect x="104" y="70" width="78" height="72" rx="8" fill="#FFF4E3"/><path d="M104 88h78M104 106h78M104 124h78" stroke-width="2.4"/>
+    <g stroke-width="2.6"><g fill="#FFB37C"><circle cx="118" cy="88" r="6"/><circle cx="131" cy="88" r="6"/><circle cx="168" cy="88" r="6"/></g><g fill="#C8F0DF"><circle cx="118" cy="106" r="6"/><circle cx="155" cy="106" r="6"/><circle cx="168" cy="106" r="6"/></g><g fill="#DCCFF5"><circle cx="131" cy="124" r="6"/><circle cx="144" cy="124" r="6"/><circle cx="168" cy="124" r="6"/></g></g></g>
+  <ellipse cx="102" cy="112" rx="9" ry="6" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  <path d="m150 38 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" fill="#FFB37C"/><path d="m172 52 1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4Z" fill="#96C8EB"/>
+</svg>
+{%- endmacro %}
+
+{# hugging a finished snowfox (goal reached) #}
+{% macro hug(size=150) -%}
+<svg class="kutup kutup-hug" viewBox="0 0 190 150" width="{{ size }}" height="{{ (size * 150 / 190)|round|int }}" aria-hidden="true" focusable="false" overflow="visible">
+  <path d="M10 143q42-8 84-3t88-1" fill="none" stroke="#CDE7F7" stroke-width="7" stroke-linecap="round"/>
+  <path d="M112 34 108 10 128 25ZM150 34 154 10 134 25Z" fill="#E8F3FB" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="131" cy="108" r="33" fill="#F4F8FC" stroke="#5B4B4B" stroke-width="3"/><circle cx="131" cy="54" r="26" fill="#F4F8FC" stroke="#5B4B4B" stroke-width="3"/>
+  <circle cx="124" cy="50" r="2.8" fill="#5B4B4B"/><circle cx="142" cy="50" r="2.8" fill="#5B4B4B"/><ellipse cx="133" cy="58" rx="3.6" ry="2.4" fill="#F08A4B"/><path d="M128 65q5 4 10 0" fill="none" stroke="#5B4B4B" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M108 74q23 11 46 0l2 10q-25 11-50 0Z" fill="#DCCFF5" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/>
+  {{ tail('M42 136Q2 138 10 92', (10, 92)) }}<ellipse cx="66" cy="116" rx="33" ry="28" fill="#fff" stroke="#5B4B4B" stroke-width="3"/>
+  <g transform="rotate(7 66 60)">{{ head(20, 14, 90, 'happy') }}</g>
+  <path d="M84 110Q110 98 130 112" fill="none" stroke="#5B4B4B" stroke-width="17" stroke-linecap="round"/><path d="M80 112Q110 98 130 112" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
+  <g fill="#FFA0B9"><path transform="translate(88 2) scale(.72)" d="M12 21s-7.5-4.6-9.4-9.3C1.2 8.2 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.8 3.7 4.4 7.2C19.5 16.4 12 21 12 21Z"/><path transform="translate(166 26) scale(.5)" d="M12 21s-7.5-4.6-9.4-9.3C1.2 8.2 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.8 3.7 4.4 7.2C19.5 16.4 12 21 12 21Z"/></g>
+</svg>
+{%- endmacro %}
+
+{# an account: a pantry jar that's as full as its balance, or a little card with ears #}
+{% macro jar(pct, size=54) -%}
+{% set h = 36 * [[pct, 0]|max, 100]|min / 100 %}
+<svg class="jar" viewBox="0 0 48 60" width="{{ size }}" height="{{ (size * 60 / 48)|round|int }}" aria-hidden="true" focusable="false">
+  <rect x="5" y="14" width="38" height="43" rx="11" fill="var(--panel-soft)" stroke="none"/>
+  {% if h %}<clipPath id="jar-{{ pct|round|int }}-{{ size }}"><rect x="7.5" y="16" width="33" height="39" rx="9"/></clipPath><g clip-path="url(#jar-{{ pct|round|int }}-{{ size }})"><path class="jar-fill" d="M0 {{ (55 - h)|round(1) }}q12-4 24 0t24 0V60H0Z"/></g>{% endif %}
+  <path d="M13 24v12" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+  <rect x="5" y="14" width="38" height="43" rx="11" fill="none" stroke="#5B4B4B" stroke-width="3"/><rect x="9" y="4" width="30" height="10" rx="4" fill="#FFB37C" stroke="#5B4B4B" stroke-width="3"/>
+</svg>
+{%- endmacro %}
+
+{% macro eared_card(size=60) -%}
+<svg class="jar" viewBox="0 0 64 54" width="{{ size }}" height="{{ (size * 54 / 64)|round|int }}" aria-hidden="true" focusable="false">
+  <path d="M8 20 10 3 26 15ZM56 20 54 3 38 15Z" fill="#fff" stroke="#5B4B4B" stroke-width="3" stroke-linejoin="round"/><path d="M12.500 13 13.500 8 19 13ZM51.500 13 50.500 8 45 13Z" fill="#FFC9DE"/>
+  <rect class="jar-fill" x="4" y="14" width="56" height="37" rx="9" stroke="#5B4B4B" stroke-width="3"/><path d="M5 24h54" stroke="#5B4B4B" stroke-width="6"/>
+  <rect x="11" y="30" width="12" height="9" rx="2.5" fill="#FFE3A3" stroke="#5B4B4B" stroke-width="2.2"/><path d="M12 44h8M24 44h8M36 44h8" stroke="#5B4B4B" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+{%- endmacro %}

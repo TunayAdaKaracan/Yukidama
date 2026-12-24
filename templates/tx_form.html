@@ -1,0 +1,66 @@
+{% extends layout %}
+{% set foreign = accounts|selectattr('foreign')|list %}
+{% from "partials/macros.html" import icon, csrf_field, back_field, error_line, cat_options, account_options, post with context %}
+{% block title %}{{ 'edit' if v.id else 'add' }} · {{ settings.title }}{% endblock %}
+{% block content %}
+<section class="panel narrow form-panel">
+  <h1>{{ icon('pencil' if v.id else 'plus') }}{{ 'change it' if v.id else 'what happened?' }}</h1>
+  {% if not v.id %}
+  <form class="line-form" action="/add" method="get" data-line><input type="hidden" name="back" value="{{ back }}">
+    <input type="text" name="line" value="{{ line or '' }}" placeholder="3,50 coffee @card #holiday yesterday" aria-label="write it in one line" autocomplete="off" maxlength="300">
+    <button class="btn btn-ice btn-sm">fill in</button></form>
+  {% if favourites and not line %}<div class="favs" aria-label="things you buy often">{% for x in favourites %}<button type="button" class="fav" data-fav='{{ {"amount": x.amount|typed, "payee": x.payee, "category": x.category_id}|tojson }}'>{{ x.payee }} <b>{{ x.amount|money }}</b></button>{% endfor %}</div>{% endif %}
+  {% endif %}
+  {{ error_line(error) }}
+  <form method="post" action="{{ '/transactions/' ~ v.id if v.id else '/add' }}" class="tx-form" enctype="multipart/form-data" data-tx data-kind="{{ v.kind }}"{% if foreign %} data-currency="{{ me.currency }}"{% endif %}>
+    {{ csrf_field() }}{{ back_field(back) }}
+    <div class="seg" role="radiogroup" aria-label="what is it?">
+      {% for k, ic, name in [('expense', 'cart', 'spending'), ('income', 'coin', 'income'), ('transfer', 'move', 'transfer')] %}
+      <label><input type="radio" name="kind" value="{{ k }}"{{ ' checked' if v.kind == k }}{{ ' disabled' if tx and tx.occurrence_id and v.kind != k }}><span>{{ icon(ic) }}{{ name }}</span></label>{% endfor %}
+    </div>
+    <label class="field amount-field"><span class="sr">amount</span><input type="text" name="amount" inputmode="decimal" value="{{ v.amount or '' }}" placeholder="0{{ ',' if me.fmt == 'eu' else '.' }}00" required autocomplete="off" {{ 'autofocus' if not v.id }}><i data-symbol>{{ symbol(me.currency) }}</i></label>
+    <div class="two-col">
+      <label class="field" data-for="expense income"><span data-word="payee">{{ 'from' if v.kind == 'income' else 'where' }}</span><input type="text" name="payee" value="{{ v.payee or '' }}" list="payees" maxlength="80" autocomplete="off"></label>
+      <label class="field"><span>when</span><input type="date" name="date" value="{{ v.date or '' }}" required></label>
+      <label class="field" data-for="expense" data-whole><span>category</span><select name="category_id"{{ ' disabled' if v.kind != 'expense' }}>{{ cat_options(expense, v.category_id) }}</select></label>
+      <label class="field" data-for="income" data-whole><span>category</span><select name="category_id"{{ ' disabled' if v.kind != 'income' }}>{{ cat_options(income, v.category_id) }}</select></label>
+      <label class="field"><span data-word="account">{{ 'from' if v.kind == 'transfer' else 'account' }}</span><select name="account_id">{{ account_options(accounts, v.account_id) }}</select></label>
+      <label class="field" data-for="transfer"><span>to</span><select name="to_account_id"{{ ' disabled' if v.kind != 'transfer' }}><option value="">pick one…</option>{{ account_options(accounts, v.to_account_id) }}</select></label>
+    </div>
+    {% if foreign %}<script type="application/json" id="account-currency">{{ dict(accounts|map(attribute='id')|map('string')|zip(accounts|map(attribute='currency')))|tojson }}</script>
+    <div class="two-col" data-foreign>
+      <label class="field" data-in-base><span>in {{ me.currency }}, if you know it</span><input type="text" name="base_amount" value="{{ v.base_amount or '' }}" inputmode="decimal" placeholder="or Kutup uses that day's rate"></label>
+      <label class="field" data-arrives><span>what arrives <b data-arrives-in></b></span><input type="text" name="to_amount" value="{{ v.to_amount or '' }}" inputmode="decimal" placeholder="or Kutup uses that day's rate"></label></div>{% endif %}
+    <p class="small muted" data-for="expense" data-bill-hint='{{ cards|tojson }}'></p>
+    <p class="small muted" data-for="transfer">for moving money between your own accounts, or paying off a card. It doesn't count as spending.</p>
+
+    <div class="splits" data-for="expense income" data-splits>
+      {% for s in v.splits or [] %}
+      <div class="split"><select name="split_category" aria-label="category">{{ cat_options(income if v.kind == 'income' else expense, s.category_id) }}</select><input type="text" name="split_amount" inputmode="decimal" value="{{ s.amount }}" aria-label="amount"><input type="text" name="split_note" value="{{ s.note }}" placeholder="note" aria-label="note" maxlength="200"><button type="button" class="icon-btn" data-split-x aria-label="remove this part">{{ icon('x') }}</button></div>
+      {% endfor %}
+    </div>
+    <p class="small muted" data-for="expense income"><button type="button" class="linkish" data-split-add>{{ icon('grid') }}<u>split into parts</u></button> <span data-split-left></span></p>
+    {% for kind, cats in [('expense', expense), ('income', income)] %}<template data-split-row="{{ kind }}"><div class="split"><select name="split_category" aria-label="category">{{ cat_options(cats) }}</select><input type="text" name="split_amount" inputmode="decimal" aria-label="amount" placeholder="amount"><input type="text" name="split_note" placeholder="note" aria-label="note" maxlength="200"><button type="button" class="icon-btn" data-split-x aria-label="remove this part">{{ icon('x') }}</button></div></template>{% endfor %}
+
+    {% if others and others.all %}<label class="field also" data-for="{{ v.kind }}"><span>use this category for</span><select name="also"><option value="">only this one</option>{% if others.open %}<option value="open">also the {{ others.open }} from {{ tx.payee }} without a category</option>{% endif %}<option value="all">all {{ others.all + 1 }} from {{ tx.payee }}</option></select></label>{% endif %}
+    {% if receipts %}<div class="receipts">{% for r in receipts %}<a href="/receipts/{{ r.id }}" target="_blank" rel="noopener"><img src="/receipts/{{ r.id }}" alt="receipt {{ loop.index }}" width="{{ r.width }}" height="{{ r.height }}" loading="lazy"></a>{% endfor %}</div>{% endif %}
+    <label class="field photo-field"><span>{{ icon('camera', 'tiny') }} receipt{{ ' (add another)' if receipts }}</span><input type="file" name="receipt" accept="image/*,.heic,.heif" multiple></label>
+    <details class="extra"{{ ' open' if v.note or v.tags or v.refund }}><summary>note, tags, refund</summary>
+      <label class="field"><span>note</span><input type="text" name="note" value="{{ v.note or '' }}" maxlength="1000"></label>
+      <label class="field"><span>tags, with commas between</span><input type="text" name="tags" value="{{ v.tags or '' }}" data-tag-suggest maxlength="400"></label>
+      <label class="check" data-for="expense"><input type="checkbox" name="refund" value="1"{{ ' checked' if v.refund }}>it's a refund: the money came back</label>
+    </details>
+    <datalist id="payees">{% for p in payees %}<option value="{{ p.name }}"></option>{% endfor %}</datalist>
+    <script type="application/json" id="payee-data">{{ payees|tojson }}</script>
+    <script type="application/json" id="tag-data">{{ tag_data(me)|tojson }}</script>
+    <div class="form-actions">
+      {% if not v.id %}<button class="btn btn-plain" name="more" value="1">save + another</button>{% endif %}
+      <button class="btn btn-fox">save</button>
+    </div>
+  </form>
+  {% if v.id %}<div class="below-form"><a class="btn btn-plain btn-sm" href="/add?copy={{ v.id }}" data-dialog>{{ icon('copy') }}again, today</a>
+    {{ post('/transactions/' ~ v.id ~ '/trash', 'to the trash', 'btn btn-plain btn-sm danger', 'trash', back=back) }}</div>
+  {% if receipts %}<div class="row small muted">{% for r in receipts %}{{ post('/receipts/' ~ r.id ~ '/delete', 'remove photo ' ~ (loop.index if receipts|length > 1 else ''), 'linkish', 'x', confirm='throw this photo away?') }}{% endfor %}</div>{% endif %}
+  {% if tx and tx.occurrence_id %}<p class="small muted">this belongs to a repeating payment. If you delete it, that payment counts as unpaid again.</p>{% endif %}{% endif %}
+</section>
+{% endblock %}

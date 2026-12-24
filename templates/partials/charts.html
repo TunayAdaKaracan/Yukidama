@@ -1,0 +1,36 @@
+{# drawing for app/charts.py. Every chart has a tooltip per column or day, and its numbers in a table underneath #}
+{% macro legend(items) -%}{% if items %}<ul class="legend">{% for x in items %}<li><i class="key s-{{ x[1] }}{{ ' dash' if x|length > 2 and x[2] }}"></i>{{ x[0] }}</li>{% endfor %}</ul>{% endif %}{%- endmacro %}
+
+{% macro tip(title, rows, x, is_money=True, note='') -%}
+<span class="tip {{ 'at-left' if x < 25 else ('at-right' if x > 75) }}"><b>{{ title }}</b>{% for name, v, c in rows %}<span><i class="key s-{{ c }}"></i>{{ name }}<em>{% if is_money %}{{ v|money }}{% else %}{{ v }}%{% endif %}</em></span>{% endfor %}{% if note %}<small>{{ note|veil }}</small>{% endif %}</span>
+{%- endmacro %}
+
+{% macro grid(sc, is_money=True) -%}
+{% for t in sc.ticks %}<span class="gridline {{ 'zero' if t.value == 0 }}" style="bottom: {{ t.y|round(2) }}%"><span>{% if is_money %}{{ t.value|short }}{% else %}{{ t.value }}%{% endif %}</span></span>{% endfor %}
+{%- endmacro %}
+
+{% macro columns(c, label) -%}
+{{ legend(c.legend) }}
+<figure class="chart" aria-label="{{ label }}"><div class="plot">{{ grid(c.scale) }}
+  <div class="cols {{ 'stacked' if c.stacked }} {{ 'many' if c.cols|length > 13 }}">{% for r in c.cols %}{% set x = loop.index0 * 100 / c.cols|length %}
+    {% if r.url %}<a href="{{ r.url }}"{% else %}<span tabindex="0"{% endif %} class="col" aria-label="{{ r.long or r.label }}"><span class="bars">{% for b in r.bars %}<i class="s-{{ b.c }}" style="height: {{ b.h }}%"></i>{% endfor %}</span>{{ tip(r.long or r.label, r.tip, x, note=r.note) }}</{{ 'a' if r.url else 'span' }}>{% endfor %}</div></div>
+  <div class="x-names {{ 'many' if c.cols|length > 13 }}">{% for r in c.cols %}<span>{{ r.label }}</span>{% endfor %}</div></figure>
+{%- endmacro %}
+
+{% macro lines(c, label) -%}
+{{ legend(c.legend) }}
+<figure class="chart" aria-label="{{ label }}"><div class="plot">{{ grid(c.scale, c.money) }}
+  <div class="line-area"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{% if c.band %}<path class="band" d="{{ c.band }}"/>{% endif %}
+    {% for s in c.lines %}{% if s.fill %}<path class="area s-{{ s.c }}" d="{{ s.fill }}"/>{% endif %}{% endfor %}{% for s in c.lines %}<path class="line s-{{ s.c }}{{ ' dash' if s.dash }}" d="{{ s.d }}"/>{% endfor %}</svg>
+    {% for s in c.lines %}<i class="dot s-{{ s.c }}" style="left: {{ s.x }}%; bottom: {{ s.y }}%"></i>{% endfor %}
+    {% for p in c.points %}{% set a, b = [p.x - c.w / 2, 0]|max, [p.x + c.w / 2, 100]|min %}<span class="strip" style="left: {{ a|round(3) }}%; width: {{ (b - a)|round(3) }}%; --at: {{ ((p.x - a) * 100 / (b - a))|round(2) if b > a else 50 }}%">{{ tip(p.label, p.tip, p.x, c.money) }}</span>{% endfor %}</div></div>
+  <div class="x-ticks">{% for t in c.ticks %}<span style="left: {{ t.x }}%">{{ t.text }}</span>{% endfor %}</div></figure>
+{%- endmacro %}
+
+{% macro bars(rows, biggest) -%}
+<ul class="h-bars">{% for r in rows %}<li>{% if r.url %}<a href="{{ r.url }}"{% else %}<span{% endif %} class="h-row"><span class="h-name">{{ r.name }}</span><span class="h-track"><i class="s-{{ r.c or 'b' }}" style="width: {{ ([r.amount, 0]|max * 100 / biggest)|round(2) if biggest else 0 }}%"></i></span><b class="num">{{ r.amount|money }}</b>{% if r.extra %}<small class="h-extra">{{ r.extra }}</small>{% endif %}</{{ 'a' if r.url else 'span' }}></li>{% endfor %}</ul>
+{%- endmacro %}
+
+{% macro table(head, rows) -%}
+<details class="numbers"><summary>as a table</summary><div class="wide-table"><table class="admin-table"><thead><tr>{% for h in head %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for r in rows %}<tr>{% for v in r %}<td class="{{ 'num' if v is number }}">{% if v is number %}{{ v|money }}{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
+{%- endmacro %}

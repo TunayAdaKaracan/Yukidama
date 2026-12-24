@@ -1,0 +1,49 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, csrf_field, month_nav, shelf_bar, cat_dot, cat_options with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}budgets · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top">{{ month_nav(p, '/budgets?', is_now) }}</div>
+{% macro shelf(b) %}
+<a class="panel budget-card st-{{ b.state }}" href="/budgets/{{ b.id }}?m={{ p.key }}" data-dialog>
+  <span class="row">{{ cat_dot(b.cat.icon if b.cat else 'calendar', b.cat.color if b.cat else 'lav') }}<b class="grow">{{ b.cat.name if b.cat else 'the whole month' }}</b>
+    <span class="left-amount">{{ (b.left if b.left >= 0 else -b.left)|money }} <small>{{ 'left' if b.left >= 0 else 'over' }}</small></span></span>
+  {{ shelf_bar(b, is_now) }}
+  <span class="small muted">{{ b.spent|money }} of {{ b.total|money }}{% if b.carry %} ({{ b.carry|money(true) }} left from last month){% endif %}{% if b.special %} · only this month{% endif %}</span>
+  {% if b.soon and b.left >= 0 %}<span class="small">{{ b.soon|money }} of that is for bills still to come.</span>{% endif %}
+  {% if b.per_day is not none and b.left > 0 %}<span class="small muted">{{ b.per_day|money }} a day</span>{% endif %}
+</a>{% endmacro %}
+{% if items %}
+{% if sum.limit %}<section class="panel"><p class="lead">{{ sum.spent|money }} spent of <b>{{ sum.limit|money }}</b> in your budgets.</p>{% if is_now %}<p class="small muted">the paw marks today: if the bar is past it, you're spending faster than the month goes by. The striped part is for bills still to come.</p>{% endif %}</section>{% endif %}
+<div class="cards wide-cards">{% for b in items %}{{ shelf(b) }}{% endfor %}</div>
+{% elif not suggestions %}<section class="panel empty">{{ kutup.shelf(170) }}<p>{{ t('empty.budgets') }}</p>{% if not has_categories %}<a class="btn btn-ice" href="/categories">make some categories first</a>{% endif %}</section>{% endif %}
+
+<div class="list-grid even">
+  {% if not past %}
+  {% if has_categories or whole %}
+  <section class="panel" id="new"><h2>{{ icon('plus') }}a new budget</h2>
+    <form method="post" action="/budgets">{{ csrf_field() }}<input type="hidden" name="m" value="{{ p.key }}">
+      <div class="two-col">
+      <label class="field"><span>for</span><select name="category_id">{% if whole %}<option value="">the whole month</option>{% endif %}{{ cat_options(free, empty=none) }}</select></label>
+      <label class="field"><span>limit a month</span><input type="text" name="amount" inputmode="decimal" required></label></div>
+      <label class="field"><span>the next month</span><select name="rollover">{% for k, n in rollover.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+      <div class="form-actions"><button class="btn btn-fox">make it</button></div></form></section>{% endif %}
+  {% if items|length > 1 %}
+  <section class="panel"><h2>{{ icon('move') }}move money between budgets</h2>
+    <form method="post" action="/budgets/move">{{ csrf_field() }}<input type="hidden" name="m" value="{{ p.key }}">
+      <div class="three-col"><label class="field"><span>take</span><input type="text" name="amount" inputmode="decimal" required></label>
+      {% for name, word in [('from_id', 'from'), ('to_id', 'and put on')] %}{% set outer = loop.index0 %}<label class="field"><span>{{ word }}</span><select name="{{ name }}">{% for b in items if b.cat %}<option value="{{ b.id }}"{{ ' selected' if loop.index0 == outer }}>{{ b.cat.name }}</option>{% endfor %}</select></label>{% endfor %}</div>
+      <div class="form-actions"><span class="small muted grow">only for {{ p.month_name }}.</span><button class="btn btn-ice">move it</button></div></form></section>{% endif %}
+  {% if suggestions %}
+  <section class="panel hint"><h2>{{ icon('bulb') }}Kutup suggests</h2><p class="small muted">based on what you spent in the last {{ suggestions[0].months if suggestions[0].months > 1 }} month{{ '' if suggestions[0].months == 1 else 's' }}. Change the amounts as you like.</p>
+    <form method="post" action="/budgets/suggested">{{ csrf_field() }}<input type="hidden" name="m" value="{{ p.key }}">
+      <div class="tick-list">{% for x in suggestions %}<label class="check"><input type="checkbox" name="pick" value="{{ x.cat.id }}" checked><span class="grow">{{ x.cat.name }}</span><b class="num">{{ x.amount|money }}</b></label>{% endfor %}</div>
+      <div class="form-actions"><button class="btn btn-mint">make the ticked ones</button></div></form></section>{% endif %}
+  {% endif %}
+  {% if rule %}
+  <section class="panel"><h2>{{ icon('chart') }}50 / 30 / 20</h2><p class="small muted">a common guideline: 50% of your income for things you need, 30% for things you want, 20% saved. Yours is {{ rule.income|money }}{{ ', with what is still to come' if is_now }}.</p>
+    {% for name, n, goal, color in rule.rows %}{% set pct = n * 100 / rule.income %}<div class="rule-row"><span class="row between"><b>{{ name }}</b><span>{{ pct|round|int }}% <small class="muted">aim {{ goal }}%</small></span></span>
+    <div class="rule-bar c-{{ color }}"><span style="width: {{ [[pct, 0]|max, 100]|min|round(1) }}%"></span><i style="left: {{ goal }}%"></i></div></div>{% endfor %}
+    {% if rule.unsorted %}<p class="small muted">{{ rule.unsorted|money }} is missing here, because its categories aren't marked as a need or a want. <a href="/categories">Mark them</a></p>{% endif %}</section>{% endif %}
+  {% if sum.loose %}<section class="panel"><h2>{{ icon('cart') }}spent without a budget</h2><ul class="wallet-lines">{% for x in sum.loose %}<li>{{ cat_dot(x.cat.icon if x.cat else '', x.cat.color if x.cat else '') }}<span class="grow">{{ x.cat.name if x.cat else 'no category yet' }}</span><b class="num">{{ x.spent|money }}</b></li>{% endfor %}</ul></section>{% endif %}
+</div>
+{% endblock %}

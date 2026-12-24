@@ -1,0 +1,12 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon with context %}{% import "partials/kutup.html" as kutup %}{% import "partials/charts.html" as charts with context %}
+{% block title %}{{ r.y }} in review · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top"><nav class="month-nav"><a class="icon-btn" href="/charts/year?y={{ r.y - 1 }}" aria-label="the year before">{{ icon('arrow-left') }}</a><h1>{{ r.y }}</h1>{% if r.y < now %}<a class="icon-btn" href="/charts/year?y={{ r.y + 1 }}" aria-label="the year after">{{ icon('arrow-right') }}</a>{% endif %}</nav><a class="btn btn-plain btn-sm push" href="/charts">{{ icon('chart') }}all charts</a></div>
+{% if r.n %}<section class="panel"><div class="tiles"><div class="tile t-mint"><span>came in</span><b>{{ r.in|money }}</b></div><div class="tile t-fox"><span>spent</span><b>{{ r.out|money }}</b></div><div class="tile t-ice"><span>{{ 'kept' if r.kept >= 0 else 'more out than in' }}</span><b>{{ r.kept|abs|money }}</b></div></div>
+{{ charts.columns(chart, 'income and spending per month') }}{{ charts.table(['month', 'came in', 'spent', 'kept'], tab(r.months, 'in', 'out', 'kept')) }}
+<ul class="story"><li>a typical month cost {{ r.typical|money }}.</li><li>your best month was <a href="/charts/review?m={{ r.best.p.key }}">{{ r.best.p.month_name }}</a>, with {{ r.best.kept|money }} {{ 'kept' if r.best.kept >= 0 }}.</li><li>the most was spent in <a href="/charts/review?m={{ r.dearest.p.key }}">{{ r.dearest.p.month_name }}</a>: {{ r.dearest.out|money }}.</li></ul></section>
+<div class="list-grid even"><section class="panel"><h2>{{ icon('grid') }}where it went</h2>{{ charts.bars(cat_bars(r.cats, 'start=' ~ r.months[0].p.start ~ '&end=' ~ r.months[-1].p.end), biggest) }}</section>
+<section class="panel"><h2>{{ icon('cart') }}who got the most</h2>{% if r.top %}{{ charts.bars(linked(r.top, 'start=' ~ r.months[0].p.start ~ '&end=' ~ r.months[-1].p.end, 'q'), r.top[0].amount) }}{% endif %}</section></div>
+{% else %}<section class="panel empty">{{ kutup.shelf(170) }}<p>nothing was written down in {{ r.y }}.</p><a class="btn btn-fox" href="/add" data-dialog>{{ icon('plus') }}add something</a></section>{% endif %}
+{% endblock %}

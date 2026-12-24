@@ -1,0 +1,18 @@
+{% extends layout %}
+{% from "partials/macros.html" import error_line with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}log in · {{ settings.title }}{% endblock %}
+{% block meta %}<meta property="og:site_name" content="{{ settings.title }}"><meta property="og:title" content="{{ settings.title }} ✧"><meta property="og:description" content="{{ settings.tagline }}"><meta name="description" content="{{ settings.tagline }}">{% endblock %}
+{% block content %}
+<section class="panel login-box">
+  {{ kutup.shelf(190, 'dot', False) }}
+  <h1>{{ t('login.title') }}</h1>
+  {{ error_line(error) }}
+  <form method="post" action="/login" class="login-form">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label class="field"><span>username</span><input type="text" name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="off" required {{ '' if username else 'autofocus' }}></label>
+    <label class="field"><span>password</span><input type="password" name="password" autocomplete="current-password" required {{ 'autofocus' if username }}></label>
+    <button class="btn btn-fox">come in</button>
+  </form>
+  {% if registration == 'open' %}<p class="small muted">new here? <a href="/register">make an account</a></p>{% endif %}
+</section>
+{% endblock %}

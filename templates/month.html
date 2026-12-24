@@ -1,0 +1,37 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, month_nav, pay_row with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}{{ p.name }} · {{ settings.title }}{% endblock %}
+{% block content %}
+{% set here = '/month?m=' ~ p.key ~ ('&view=calendar' if grid) %}
+<div class="page-top">{{ month_nav(p, '/month?' ~ ('view=calendar&' if grid else ''), is_now) }}
+  <div class="row push"><a class="btn btn-plain btn-sm" href="/month?m={{ p.key }}{{ '' if grid else '&view=calendar' }}">{{ icon('list' if grid else 'calendar') }}{{ 'list' if grid else 'calendar' }}</a>
+  <a class="btn btn-ice btn-sm" href="/repeating/new" data-dialog>{{ icon('plus') }}repeating payment</a></div></div>
+
+{% if n %}
+<section class="panel month-sum">
+  <div class="month-fox">{{ kutup.shelf(120) if paid == n else kutup.list(96) }}</div>
+  <div class="grow">
+    <p class="lead">{% if paid == n %}{{ t('empty.all_paid') }}{% else %}<b>{{ paid }} of {{ n }}</b> paid · <b>{{ to_go|money }}</b> left to pay{% endif %}</p>
+    <div class="walk" role="progressbar" aria-valuemin="0" aria-valuemax="{{ n }}" aria-valuenow="{{ paid }}" aria-label="payments done"><span style="width: {{ (paid * 100 / n)|round(1) }}%"></span></div>
+    <p class="small muted">{{ bank|money }} of this leaves your bank account this month. The rest goes on a card, and you pay it with the card's bill.</p>
+  </div>
+</section>{% endif %}
+
+{% if grid %}
+<section class="panel cal">
+  {% for x in (['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] if me.week_start == 0 else ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']) %}<span class="cal-name">{{ x }}</span>{% endfor %}
+  {% for c in grid %}{% if c is none %}<span></span>{% else %}<div class="cal-day {{ 'now' if c[0] == me.today }}"><span>{{ c[0].day }}</span>
+    {% for o in c[1] %}<a class="cal-item s-{{ 'late' if o.late else o.status }} k-{{ o.kind }}" href="{{ '/month/' ~ o.id if o.id else '/repeating' }}"{% if o.id %} data-dialog{% endif %} title="{{ o.name }}">{{ o.name }}</a>{% endfor %}</div>{% endif %}{% endfor %}
+</section>
+{% else %}
+<div class="list-grid {{ 'solo' if not income }}">
+  <section class="panel">
+    {% for name, rows in groups.items() %}<h2 class="day-head {{ 'late' if name == 'overdue' }}"><span>{{ name }}</span><span class="num muted">{{ rows|length }}</span></h2>
+    <ul class="pay-list">{% for o in rows %}{{ pay_row(o, here) }}{% endfor %}</ul>
+    {% else %}<div class="empty">{{ kutup.shelf(170) }}<p>{{ t('empty.month') }}</p><p class="muted small">add your rent, subscriptions or income once, and they show up here every month.</p><a class="btn btn-fox" href="/repeating/new" data-dialog>{{ icon('plus') }}add the first one</a></div>{% endfor %}
+  </section>
+  {% if income %}<aside class="panel"><h2 class="day-head"><span>coming in</span></h2><ul class="pay-list">{% for o in income %}{{ pay_row(o, here) }}{% endfor %}</ul>
+  <p class="small muted">tap the paw when the money has arrived. Until then it isn't counted.</p></aside>{% endif %}
+</div>{% endif %}
+<p class="center small"><a href="/repeating">all repeating payments →</a> · <a href="/installments">installments →</a></p>
+{% endblock %}

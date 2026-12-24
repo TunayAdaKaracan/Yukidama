@@ -1,0 +1,88 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, tx_row, pay_row, shelf_bar, cat_dot, insight_list with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}home · {{ settings.title }}{% endblock %}
+{% block content %}
+{% if warning %}<a class="warn-line with-fox" href="/ahead">{{ kutup.umbrella(64) }}<span><b>{{ warning.from|day }}</b>: you could run out of money, down to about <b>{{ warning.worst.mid|money }}</b>.{% if warning.because %} The biggest payments around then: {{ warning.because|map(attribute='name')|join(', ') }}.{% endif %} Have a look →</span></a>{% endif %}
+{% if review %}<p class="review-line">{{ icon('sparkle') }}{% if review.key.endswith('-12') %}a whole year is over: <a href="/charts/year?y={{ review.key[:4] }}">{{ review.key[:4] }} in review</a>, and <a href="/charts/review?m={{ review.key }}">{{ review.month_name }}</a>.{% else %}{{ review.month_name }} is over: <a href="/charts/review?m={{ review.key }}">see how it went →</a>{% endif %}</p>{% endif %}
+{{ insight_list(insights) }}
+<div class="home-grid">
+<div class="home-col">
+  <section class="o1 panel safe {{ 'below' if safe.amount < 0 }}">
+    {% if safe.plan %}{% set v = safe.plan %}
+    {% if v.unknown %}<h1 class="mini-title">make it last</h1><p>Kutup needs to know how much you spend on living in a month. <a href="/last#plan">Set an amount</a>.</p>
+    {% elif v.short %}<h1 class="mini-title">your money runs out too early</h1><p class="big">{{ v.short|money }}</p><p class="muted">more is needed to last until {{ v.end|day(true) }}.{% if v.lasts and v.lasts >= me.today %} Spending {{ v.daily|money }} a day, it runs out after {{ v.lasts|day(true) }}.{% endif %}{% if v.most %} Spend at most {{ v.most|money }} a day and it lasts.{% endif %}</p>
+    {% else %}<h1 class="mini-title">free to spend on whatever you like</h1><p class="big">{{ safe.amount|money }}</p>
+    <p class="muted">{% if safe.own.amount %}{{ safe.own.amount|money }} is in your own pocket, and {{ v.extra|money }} of your living money isn't needed before {{ v.end|day(true) }}.{% else %}you can spend this and your living money still lasts until {{ v.end|day(true) }}.{% endif %}</p>{% endif %}
+    {% if not v.unknown %}<div class="tiles two"><div class="tile t-ice"><span>left for today</span><b>{{ v.today_left|money }}</b><small>of {{ v.daily|money }} a day for living</small></div><div class="tile t-mint"><span>living money lasts until</span><b>{% if v.lasts %}{{ v.lasts|day(true) }}{% else %}{{ v.scan|day(true) }}+{% endif %}</b><small>you need it until {{ v.end|day(true) }}</small></div></div>{% endif %}
+    {% if v.arrived %}<p><b>did {{ v.title }} come?</b> <a href="/last">Add it and set the next date →</a></p>{% endif %}
+    <p class="small"><a href="/last">see the whole plan →</a></p>
+    {% else %}
+    <h1 class="mini-title">safe to spend</h1>
+    <p class="big">{{ safe.amount|money }}</p>
+    {% if safe.amount >= 0 %}<p class="muted">this is what's left after your bills. It has to last until {% if safe.income %}your next income ({{ safe.income.name }}, {{ safe.income.due_on|day }}){% else %}the end of the month{% endif %}: about {{ safe.per_day|money }} a day.</p>
+    {% else %}<p class="muted">your bills until {{ safe.until|day }} are higher than the money you have. You could pay something later, or move money over from savings.</p>{% endif %}
+    <details class="how"><summary>how Kutup counts</summary>
+      <dl class="sum-list">
+        <dt>money in your accounts for everyday spending <small>{{ safe.everyday|map(attribute='name')|join(', ') or 'none' }}</small></dt><dd>{{ safe.have|money }}</dd>
+        {% if safe.owed %}<dt>what you owe on cards <small>{{ safe.cards|map(attribute='name')|join(', ') }}</small></dt><dd>{{ (-safe.owed)|money }}</dd>{% endif %}
+        <dt>bills due by {{ safe.until|day }} <small>{{ safe.bills|map(attribute='name')|join(', ') or 'nothing' }}</small></dt><dd>{{ (-safe.due)|money }}</dd>
+        {% if safe.later %}<dt>spending and moves you already entered for later days</dt><dd>{{ (-safe.later)|money }}</dd>{% endif %}
+        {% if safe.goals %}<dt>saved for <a href="/goals">goals</a> in those accounts</dt><dd>{{ (-safe.goals)|money }}</dd>{% endif %}
+        <dt class="total">safe to spend</dt><dd class="total">{{ safe.amount|money }}</dd>
+      </dl>
+      <p class="small muted">money you're still waiting for isn't included.</p>
+    </details>
+    <p class="small">{% if safe.over %}<b>your plan is over.</b> <a href="/last">Did {{ safe.over.title }} come? →</a>{% else %}<a href="/last">living off a scholarship or savings? Make a plan so it lasts →</a>{% endif %}</p>
+    {% endif %}
+  </section>
+  <section class="o3 panel due-box">
+    <h2>{{ icon('clipboard') }}still to pay <a class="more" href="/month">this month →</a></h2>
+    {% if due %}<ul class="pay-list">{% for o in due[:5] %}{{ pay_row(o, '/') }}{% endfor %}</ul>
+    {% if due|length > 5 %}<p class="small muted">and {{ due|length - 5 }} more</p>{% endif %}
+    {% elif checklist.n %}<div class="empty small-empty">{{ kutup.shelf(130) }}<p>{{ t('empty.all_paid') }}</p></div>
+    {% else %}<div class="empty small-empty"><p class="muted">add payments that come back, like rent, and Kutup reminds you.</p><a class="btn btn-ice btn-sm" href="/repeating/new" data-dialog>{{ icon('plus') }}add a repeating payment</a></div>{% endif %}
+  </section>
+  <section class="o5 panel">
+    <h2>{{ icon('snow') }}goals <a class="more" href="/goals">all of them →</a></h2>
+    {% for g in goals[:4] %}<a class="mini-budget c-{{ g.color }}" href="/goals/{{ g.id }}"><span class="row between"><b>{{ g.name }}</b><span>{{ 'done ♡' if g.done else (g.left|money) ~ ' to go' }}</span></span><span class="snow-bar"><i style="width: {{ g.pct|round(1) }}%"></i></span></a>
+    {% else %}<div class="empty small-empty">{{ kutup.snowball(20, 120) }}<p class="muted">saving for something? Set a goal and watch it grow.</p><a class="btn btn-ice btn-sm" href="/goals/new" data-dialog>{{ icon('plus') }}start one</a></div>{% endfor %}
+  </section>
+</div>
+<div class="home-col">
+  <section class="o2 panel worth-box">
+    <h2>{{ icon('jar') }}what you have <a class="more" href="/accounts">accounts →</a></h2>
+    {% if accounts %}<p class="worth-line"><span class="big">{{ held.own|money }}</span>{% if held.owe %}<span class="worth-net"><span class="muted">you owe {{ held.owe|money }}, so</span> <b class="{{ 'late' if worth < 0 }}">{{ worth|money }}</b> <span class="muted">is really yours</span></span>{% endif %}</p>
+    <p class="small muted">everything in your accounts together.</p>
+    <ul class="wallet-lines">
+      {% for a in held.banks %}<li class="{{ 'sub' if a.part_of }}">{{ cat_dot(icons[a.kind], a.color) }}<a href="/transactions?account={{ a.id }}&all=1">{{ a.name }}</a><b class="num {{ 'late' if a.balance < 0 }}">{{ a.own|money(false, a.currency) }}</b></li>
+      {% else %}<li class="muted">no bank accounts yet. <a href="/accounts/new" data-dialog>add one</a></li>{% endfor %}
+    </ul>
+    {% if held.rest %}<p class="small muted worth-rest">and {% for r in held.rest %}{{ r.name }} {{ r.amount|money }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+    {% else %}<div class="empty small-empty"><p class="muted">no accounts yet.</p><a class="btn btn-ice btn-sm" href="/accounts/new" data-dialog>{{ icon('plus') }}add one</a></div>{% endif %}
+  </section>
+  <section class="o2b panel glance">
+    <h2>{{ icon('calendar') }}{{ p.month_name }}</h2>
+    <div class="tiles">
+      <div class="tile t-mint"><span>came in</span><b>{{ month.received|money }}</b></div>
+      <div class="tile t-fox"><span>spent</span><b>{{ month.spent|money }}</b></div>
+      <div class="tile t-ice"><span>{{ 'kept' if month.saved >= 0 else 'more out than in' }}</span><b>{{ month.saved|abs|money }}</b></div>
+    </div>
+    <p class="small muted">last month you spent {{ before.spent|money }} in total.</p>
+  </section>
+  <section class="o4 panel">
+    <h2>{{ icon('shelf') }}budgets <a class="more" href="/budgets">all of them →</a></h2>
+    {% for b in budgets %}
+    <a class="mini-budget" href="/budgets">
+      <span class="row between"><b>{{ b.cat.name if b.cat else 'the whole month' }}</b><span class="{{ 'late' if b.left < 0 }}">{{ (b.left if b.left >= 0 else -b.left)|money }} {{ 'left' if b.left >= 0 else 'over' }}</span></span>
+      {{ shelf_bar(b) }}
+    </a>
+    {% else %}<div class="empty small-empty"><p class="muted">{{ t('empty.budgets') }}</p><a class="btn btn-ice btn-sm" href="/budgets">make a budget</a></div>{% endfor %}
+  </section>
+  <section class="o6 panel">
+    <h2>{{ icon('cart') }}latest <a class="more" href="/transactions">everything →</a></h2>
+    {% if latest %}<ul class="tx-list">{% for r in latest %}{{ tx_row(r, show_day=True) }}{% endfor %}</ul>
+    {% else %}<div class="empty small-empty">{{ kutup.shelf(130) }}<p class="muted">{{ t('empty.transactions') }} Press <kbd>N</kbd> or the + button.</p></div>{% endif %}
+  </section>
+</div>
+</div>
+{% endblock %}

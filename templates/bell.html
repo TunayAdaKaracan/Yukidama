@@ -1,0 +1,8 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, post, csrf_field with context %}{% import "partials/kutup.html" as kutup %}
+{% block title %}the bell · {{ settings.title }}{% endblock %}
+{% block content %}
+<div class="page-top"><h1>{{ icon('bell') }}the bell</h1><span class="row push">{% if rows %}{{ post('/bell/clear', 'clear all', 'btn btn-plain btn-sm', 'x') }}{% endif %}<a class="btn btn-plain btn-sm" href="/settings/reminders">{{ icon('gear') }}reminders</a></span></div>
+{% if rows %}<section class="panel narrow-list"><ul class="tx-list bell-list">{% for r in rows %}<li class="tx-row {{ 'fresh' if not r.seen_at }}"><a class="tx-link" href="{{ r.url }}"><span class="cat-dot c-{{ 'fox' if not r.seen_at else 'ice' }}">{{ icon(r.icon) }}</span><span class="tx-main"><span>{{ r.text|veil }}</span><span class="tx-sub"><span>{{ r.created_at|ago }}</span></span></span></a><form method="post" action="/bell/{{ r.id }}/clear" class="bell-clear">{{ csrf_field() }}<button class="icon-btn" aria-label="clear this one" title="clear this one">{{ icon('x') }}</button></form></li>{% endfor %}</ul></section>
+{% else %}<section class="panel empty">{{ kutup.shelf(170) }}<p>{{ t('empty.bell') }}</p><a class="btn btn-ice btn-sm" href="/settings/reminders">what does Kutup ring for?</a></section>{% endif %}
+{% endblock %}
