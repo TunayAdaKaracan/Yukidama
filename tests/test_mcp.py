@@ -10,7 +10,7 @@ from app.db import tx
 from .conftest import account, app_client, new_user, spend, with_bank
 
 READ = {"overview", "accounts", "categories", "transactions", "payments", "budgets", "goals", "forecast", "can_i_afford", "spending_report"}
-WRITE = {"change_transaction", "mark_payment", "set_budget", "put_in_goal"}
+WRITE = {"delete_transactions", "restore_transactions", "delete", "change_transaction", "mark_payment", "set_budget", "put_in_goal"}
 
 
 @pytest.fixture(autouse=True)
@@ -152,10 +152,15 @@ def test_nobody_reaches_someone_elses_money(me, conn):
         assert "zebra" not in json.dumps(ok(k, tool, **({"price": 5} if tool == "can_i_afford" else {})))
     said = [no(k, "change_transaction", id=t, name="mine now"), no(k, "mark_payment", id=o, status="paid"), no(k, "put_in_goal", goal=str(g), amount=5),
             no(k, "put_in_goal", goal="zebragoal", amount=5), no(k, "add_transaction", amount=5, account="zebrabank"), no(k, "add_transaction", amount=5, account=str(secret)),
-            no(k, "transactions", account="zebrabank"), no(k, "transactions", category="zebracat"), no(k, "set_budget", amount=5, category="zebracat")]
+            no(k, "transactions", account="zebrabank"), no(k, "transactions", category="zebracat"), no(k, "set_budget", amount=5, category="zebracat"),
+            no(k, "delete_transactions", ids=[t]), no(k, "restore_transactions", ids=[t]), *[no(k, "delete", kind=x, name=n) for x, n in
+            (("goal", "zebragoal"), ("goal", str(g)), ("category", "zebracat"), ("category", str(cat)), ("budget", "zebracat"), ("repeating", str(bill)))]]
     assert not any("zebrashop" in x or "zebrabill" in x for x in said)
+    typed = no(k, "delete", kind="repeating", name="zebrabill")
+    assert typed.count("zebra") == 1 and typed.endswith("There is: none yet.")  # only what was typed comes back
     assert conn.execute("SELECT count(*), sum(amount) FROM tx").fetchone()[:] == before
-    assert transactions.get(other, t)["payee"] == "zebrashop"
+    assert transactions.get(other, t)["payee"] == "zebrashop" and not transactions.get(other, t)["deleted_at"]
+    assert other.one("goal", g) and other.one("category", cat) and other.one("schedule", bill)
 
 
 # ---------------------------------------------------------------- reading
@@ -299,6 +304,62 @@ def test_budgets_and_goals(me):
     assert ok(k, "goals")["goals"][0] | {"name": "trip", "saved": 60, "target": 300, "left": 240} == ok(k, "goals")["goals"][0]
 
 
+def test_deleting_transactions_and_getting_them_back(me):
+    a, b, c = spend(me, "5", payee="one"), spend(me, "6", payee="two"), spend(me, "7", payee="three")
+    k = key_of(me)
+    names = lambda **f: [t["name"] for t in ok(k, "transactions", **f)["transactions"]]
+    got = ok(k, "delete_transactions", ids=[a, b])
+    assert [t["name"] for t in got["deleted"]] == ["one", "two"] and names() == ["three"] and wallets.balance(me, me.bank) == 100000 - 700
+    assert sorted(names(in_trash=True)) == ["one", "two"]
+    assert "trash" in no(k, "change_transaction", id=a, name="x")
+    ok(k, "restore_transactions", ids=[a])
+    assert sorted(names()) == ["one", "three"] and names(in_trash=True) == ["two"]
+    no(k, "delete_transactions", ids=[c, 99999999])  # one it can't find, so none of them go
+    assert sorted(names()) == ["one", "three"]
+    assert "which" in no(k, "delete_transactions", ids=[])
+
+
+def test_deleting_what_paid_a_bill_makes_it_due_again(me):
+    schedules.create(me, {"kind": "bill", "name": "rent", "amount": "400", "account_id": me.bank, "next_date": "2026-03-20", "every_n": "1", "unit": "month"})
+    k = key_of(me)
+    t = ok(k, "add_transaction", amount=400, name="rent")["transaction"]["id"]
+    ok(k, "delete_transactions", ids=[t])
+    assert ok(k, "payments")["payments"][0]["status"] == "due"
+
+
+def test_deleting_the_rest(me):
+    food, fun = category(me, "food"), category(me, "fun")
+    category(me, "pizza", parent=food)
+    t = spend(me, "5", category=fun, payee="games")
+    budgets.save(me, food, 10000, 0, me.period().shift(-1))
+    goals.save(me, {"name": "trip", "target": "300", "account_id": me.bank})
+    schedules.create(me, {"kind": "bill", "name": "gym", "amount": "40", "account_id": me.bank, "next_date": "2026-03-10", "every_n": "1", "unit": "month"})
+    k = key_of(me)
+    ok(k, "mark_payment", id=ok(k, "payments")["payments"][0]["id"], status="paid")
+    ok(k, "delete", kind="budget", name="food")
+    assert not budgets.overview(me, me.period()) and budgets.overview(me, me.period().shift(-1))  # the months before keep it
+    ok(k, "delete", kind="goal", name="trip")
+    assert ok(k, "goals")["goals"] == []
+    ok(k, "delete", kind="repeating", name="gym")
+    assert ok(k, "payments")["payments"] == [] and ok(k, "transactions", search="gym")["count"] == 1  # what was paid stays
+    assert "subcategories" in no(k, "delete", kind="category", name="food")
+    ok(k, "delete", kind="category", name="fun", move_to="pizza")
+    assert transactions.get(me, t)["splits"][0]["cat"] == "pizza"
+    assert "budget, goal, category or repeating" in no(k, "delete", kind="account", name="bank")
+    ok(k, "set_budget", amount=900)
+    ok(k, "delete", kind="budget", name="whole month")
+    assert not budgets.overview(me, me.period())
+
+
+def test_two_bills_with_the_same_name(me):
+    ids = [schedules.create(me, {"kind": "bill", "name": "phone", "amount": n, "account_id": me.bank, "next_date": "2026-03-20", "every_n": "1", "unit": "month"}) for n in ("10", "20")]
+    k = key_of(me)
+    said = no(k, "delete", kind="repeating", name="phone")
+    assert all(str(i) in said for i in ids)  # with their numbers, else nobody could pick one
+    ok(k, "delete", kind="repeating", name=str(ids[0]))
+    assert [p["amount"] for p in ok(k, "payments")["payments"]] == [20]
+
+
 def test_names_that_could_be_two_things(me):
     a, b = category(me, "home"), category(me, "car")
     category(me, "repairs", parent=a)
@@ -316,7 +377,7 @@ def test_odd_values_never_crash_a_tool(me):
     odd = ["", " ", "0", "-1", "null", "9" * 40, "2026-13", "2026-02-30", "0000-00-00", "%_\"'", "x" * 5000, "İı🦊", 0, -1, 10 ** 30, 1e308, True, None, [], {}]
     for tool in send(k, "tools/list").json()["result"]["tools"]:
         fields = tool["inputSchema"].get("properties", {})
-        good = {"amount": 5, "price": 5, "id": t, "status": "paid", "goal": "trip"}
+        good = {"amount": 5, "price": 5, "id": t, "status": "paid", "goal": "trip", "ids": [t], "kind": "goal", "name": "trip"}
         need = {f: good[f] for f in tool["inputSchema"].get("required", [])}
         for field in fields:
             for value in odd:
