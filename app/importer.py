@@ -21,7 +21,7 @@ from .periods import repeats
 from .scope import Missing, Scope, fold
 
 MAX_ROWS = 5000
-FIELDS = ("date", "amount", "out", "in", "name", "note")
+FIELDS = ("date", "amount", "out", "in", "name", "note", "way")
 DATE_ORDERS = {"auto": "find out", "dmy": "day first (31.12.2026)", "mdy": "month first (12/31/2026)", "ymd": "year first (2026-12-31)"}
 WORDS = {  # what banks call these columns: English, Italian, German, Turkish, French, Spanish
     "date": "date data datum tarih fecha valuta buchungstag",
@@ -65,19 +65,56 @@ def table(text: str) -> list[list[str]]:
         raise Problem("Kutup can't find a table in that file. It has to be a CSV (comma-separated) file from your bank.")
     if len(best) > MAX_ROWS + 1:
         raise Problem(f"that's more than {MAX_ROWS:,} rows. Split it by year, please.")
+    # month names become normal dates here so nothing after this has to know about them. if more rows have a date in
+    # numbers then those are the real ones and we dont touch anything
+    words, numbers = [[_in_words(c) for c in r] for r in best], [any(DATE.match(c) for c in r) for r in best]
+    if sum(any(w) and not n for w, n in zip(words, numbers)) > sum(numbers):
+        best = [[w or c for w, c in zip(ws, r)] for ws, r in zip(words, best)]
     first = next((i for i, r in enumerate(best) if any(DATE.match(c) for c in r)), 0)
     best = best[max(0, first - 1):]  # the line above the first date has the names; what's above that is decoration
     n = max(map(len, best))
     return [r + [""] * (n - len(r)) for r in best]
 
 
-DATE = re.compile(r"^\s*(\d{1,4})[./\- ](\d{1,2})[./\- ](\d{2,4})(?:[ T].*)?$")
+DATE = re.compile(r"^\s*(\d{1,4})[./\- ](\d{1,2})[./\- ](\d{2,4})(?:[ T].*|-\d{1,2}:\d.*)?$")
+MONTHS = {name: n for n, names in enumerate((  # same languages as WORDS, long and short
+    "january jan gennaio gen januar janner ocak oca janvier janv enero ene",
+    "february feb febbraio februar subat sub fevrier fevr fev febrero",
+    "march mar marzo marz maerz mart mars",
+    "april apr aprile nisan nis avril avr abril abr",
+    "may maggio mag mai mayis mayo",
+    "june jun giugno giu juni haziran haz juin junio",
+    "july jul luglio lug juli temmuz tem juillet juil julio",
+    "august aug agosto ago agustos agu aout",
+    "september sep sept settembre set eylul eyl septembre septiembre",
+    "october oct ottobre ott oktober okt ekim eki octobre octubre",
+    "november nov novembre kasim kas noviembre",
+    "december dec dicembre dic dezember dez aralik ara decembre diciembre"), 1) for name in names.split()}
+_CLOCK = r"(?:,?[\sT\-]+\d{1,2}:\d\d.*)?"
+DAY_MONTH = re.compile(r"(\d{1,2})[\s./\-]*(?:de )?([a-z]+)[\s.,/\-]*(?:de )?(\d{4}|\d\d)" + _CLOCK)  # 1 aralik 2026, 01-dec-26
+MONTH_DAY = re.compile(r"([a-z]+)[\s.]*(\d{1,2})(?:,\s*|\s+)(\d{4})" + _CLOCK)  # dec 1, 2026
+
+
+def _in_words(cell: str) -> str | None:
+    """1 Aralık 2026 -> 2026-12-01. only if the whole cell is a date, so a description that starts with one stays as it is"""
+    if len(cell) > 40 or not re.search(r"\d", cell):
+        return None
+    text = _plain(cell)
+    if m := DAY_MONTH.fullmatch(text):
+        day, month, year = m.groups()
+    elif m := MONTH_DAY.fullmatch(text):
+        month, day, year = m.groups()
+    else:
+        return None
+    return f"{int(year) + 2000 * (len(year) == 2)}-{MONTHS[month]:02d}-{int(day):02d}" if month in MONTHS else None
 
 
 def order_of(cells: list[str]) -> str:
     parts = [m.groups() for c in cells if (m := DATE.match(c))]
     if any(len(a) == 4 for a, _, _ in parts):
-        return "ymd"
+        parts = [p for p in parts if len(p[2]) == 4]  # year first reads the same either way, so only the others matter
+        if not parts:
+            return "ymd"
     return "mdy" if any(int(b) > 12 for _, b, _ in parts) and not any(int(a) > 12 for a, _, _ in parts) else "dmy"
 
 
@@ -85,6 +122,8 @@ def day_of(cell: str, order: str) -> date | None:
     m = DATE.match(cell) or (re.match(r"^(\d{4})(\d\d)(\d\d)$", cell) if order == "ymd" else None)
     if not m:
         return None
+    if len(m[1]) == 4:
+        order = "ymd"  # starts with the year, cant be anything else
     a, b, c = map(int, m.groups())
     y, mo, d = {"ymd": (a, b, c), "mdy": (c, a, b), "dmy": (c, b, a)}[order]
     try:
@@ -107,15 +146,20 @@ def _bare(cell: str) -> str:
     return re.sub(r"[€$£₺¥]|\b[A-Z]{3}\b|\b(TL|kr|zł)\b", "", cell).replace("\u00a0", " ").strip()
 
 
+THOUSANDS = re.compile(r"[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*")  # 25.000 or 1,250,000, no cents in these
+
+
 def comma_decimals(cells: list[str]) -> bool:
-    """Whether these numbers use a comma for the cents."""
-    votes = 0
+    """does this file use a comma for the cents? if any amount has cents we just go with that. if none do then 25.000 is
+    25 thousand not 25,00 since no bank writes 3 decimals, so the cents sign has to be the other one"""
+    votes = whole = 0
     for c in map(_bare, cells):
         if _numberish(c):
-            tail = re.search(r"([.,])(\d+)\D*$", c)
-            if tail and (len(tail[2]) != 3 or ("," in c and "." in c)):
+            if m := THOUSANDS.fullmatch(re.sub(r"[^\d.,]", "", c)):
+                whole += 1 if m[1] == "." else -1
+            elif tail := re.search(r"([.,])(\d+)\D*$", c):
                 votes += 1 if tail[1] == "," else -1
-    return votes > 0
+    return (votes or whole) > 0
 
 
 def number(cell: str, comma: bool, digits: int) -> int | None:
@@ -131,6 +175,32 @@ def number(cell: str, comma: bool, digits: int) -> int | None:
         return None
     n = int(n.to_integral_value())
     return None if n > MAX else -n if minus else n
+
+
+# what a bank writes next to an amount without a sign to say if it came in or went out
+OUT = set("- b borc borclu d dr db debit s soll dare addebito debe cargo gider cikis giden".split())
+IN = set("+ a alacak alacakli c cr credit h haben avere accredito haber abono gelir giris gelen".split())
+
+
+def _way(cell: str) -> int:
+    """-1 went out, 1 came in, 0 no idea"""
+    word = re.sub(r"[^a-z+\-]", "", _plain(cell))
+    return -1 if word in OUT else 1 if word in IN else 0
+
+
+def _way_column(rows: list[list[str]], head: list[list[str]], amount: int, among: list[int]) -> int | None:
+    body = rows[1:] if any(head) else rows
+    if any(re.search(r"[-−(]", _bare(r[amount])) for r in body):
+        return None  # the amounts already have a minus
+    for i in among:
+        cells = [r[i] for r in body if _numberish(_bare(r[amount]))]
+        ways = {_way(c) for c in cells}
+        if not cells or 0 in ways:
+            continue
+        # just B on every row could be anything, so it needs both ways or a real word somewhere
+        if len(ways) == 2 or any(len(_plain(c)) > 3 for c in cells) or any(w in OUT | IN for w in head[i]):
+            return i
+    return None
 
 
 def guess(rows: list[list[str]]) -> dict:
@@ -157,7 +227,9 @@ def guess(rows: list[list[str]]) -> dict:
         m["amount"] = named("amount", numeric)
         if m["amount"] is None:
             m["amount"] = next((i for i in sorted(numeric, key=lambda i: -nums[i]) if i != balance), None)
-    texts = [i for i in left if i not in (m["amount"], m["in"], m["out"]) and nums[i] < len(sample) / 2]
+    if m["amount"] is not None:
+        m["way"] = _way_column(sample, head, m["amount"], [i for i in left if i not in numeric])
+    texts = [i for i in left if i not in (m["amount"], m["in"], m["out"], m["way"]) and nums[i] < len(sample) / 2]
     m["name"] = named("name", texts)
     if m["name"] is None and texts:
         m["name"] = max(texts, key=lambda i: len(set(cols[i])) * 100 + sum(map(len, cols[i])) / len(sample))
@@ -171,7 +243,7 @@ def rows_of(data: list[list[str]], m: dict, digits: int) -> list[dict]:
     def col(name):
         i = m.get(name)
         return [r[i] for r in body] if isinstance(i, int) and 0 <= i < len(data[0]) else None
-    dates, amounts, outs, ins, names, notes = (col(f) for f in FIELDS)
+    dates, amounts, outs, ins, names, notes, ways = (col(f) for f in FIELDS)
     if dates is None or (amounts is None and outs is None and ins is None):
         raise Problem("Kutup needs to know at least the date and the amount column.")
     order = m["order"] if m["order"] in ("dmy", "mdy", "ymd") else order_of(dates)
@@ -184,12 +256,17 @@ def rows_of(data: list[list[str]], m: dict, digits: int) -> list[dict]:
         else:
             a, b = number((outs or {i: ""})[i], comma, digits), number((ins or {i: ""})[i], comma, digits)
             n = None if a is None and b is None else abs(b or 0) - abs(a or 0)
+        way = _way(ways[i]) if ways and amounts is not None else None
+        if n and way:
+            n = abs(n) * way
         if day is None:
             bad = "no date"
         elif n is None:
             bad = "no amount"
         elif n == 0:
             bad = "nothing moved"
+        elif way == 0:
+            bad = "in or out?"
         text = re.sub(r"\s+", " ", names[i]) if names else ""
         out.append({"i": i, "line": i + 1 if m["header"] else i, "day": day, "amount": -n if n and m["flip"] else n, "text": text[:300], "note": notes[i][:300] if notes else "", "bad": bad})
     return out
@@ -375,7 +452,10 @@ def start(me: Scope, account_id, name: str, raw: bytes) -> int:
     m = guess(data)
     known = me.value("SELECT mapping FROM import_profile WHERE user_id = :me AND header = :h", {"h": _header(data)}) if m["header"] else None
     if known:
-        m = json.loads(known)
+        old = json.loads(known)
+        if "way" not in old:  # saved before this column existed. if they fixed the signs with the box, leave it like that
+            old["way"] = m["way"] if old["amount"] == m["amount"] and not old["flip"] else None
+        m = old
     me.conn.execute("DELETE FROM import_batch WHERE user_id = ? AND status = 'draft'", (me.uid,))
     return me.insert("import_batch", account_id=acc["id"], name=(name or "file")[:120], data=json.dumps(data), mapping=json.dumps(m))
 
@@ -676,6 +756,8 @@ def remap(me: Scope, id_: int, form) -> None:
         m[f] = int(text) if text.isdigit() and int(text) < n else None
     if m["amount"] is not None:
         m["in"] = m["out"] = None
+    else:
+        m["way"] = None
     m.update(header=form.get("header") == "1", flip=form.get("flip") == "1", order=form.get("order") if form.get("order") in DATE_ORDERS else "auto")
     me.update("import_batch", id_, mapping=json.dumps(m))
 

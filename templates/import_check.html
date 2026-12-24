@@ -7,7 +7,7 @@
 {{ error_line(error) }}
 <details class="panel columns"{{ ' open' if error or not count.new + count.tick }}><summary>{{ icon('grid') }}which column is what?</summary>
   <form method="post" action="/import/{{ b.id }}/columns">{{ csrf_field() }}<div class="three-col">
-    {{ pick('date', 'date', True) }}{{ pick('amount', 'amount') }}{{ pick('name', 'name') }}{{ pick('out', 'money out (if it\'s separate)') }}{{ pick('in', 'money in (if it\'s separate)') }}{{ pick('note', 'a second description') }}
+    {{ pick('date', 'date', True) }}{{ pick('amount', 'amount') }}{{ pick('name', 'name') }}{{ pick('out', 'money out (if it\'s separate)') }}{{ pick('in', 'money in (if it\'s separate)') }}{{ pick('way', 'in or out (if a column says it)') }}{{ pick('note', 'a second description') }}
     <label class="field"><span>how dates are written</span><select name="order">{% for k, n in orders.items() %}<option value="{{ k }}"{{ ' selected' if m.order == k }}>{{ n }}</option>{% endfor %}</select></label></div>
     <label class="check"><input type="checkbox" name="header" value="1"{{ ' checked' if m.header }}>the first line has the names of the columns</label>
     <label class="check"><input type="checkbox" name="flip" value="1"{{ ' checked' if m.flip }}>plus and minus are the wrong way round (some cards write spending as plus)</label>

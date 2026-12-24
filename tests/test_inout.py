@@ -181,6 +181,93 @@ def test_numbers(cell, comma, want):
     assert importer.number(cell, comma, 2) == want
 
 
+@pytest.mark.parametrize("cells, comma", [
+    (["-25.000", "45.000"], True), (["-25,000", "45,000"], False), (["1.250.000"], True), (["1,250,000"], False), (["25.000 TL", "-500"], True),
+    (["25.000", "12.50"], False), (["25,000", "12,50"], True),  # one amount with cents is enough for the whole file
+    (["0.500", "25.000"], False), (["1234,500"], True),  # these cant be thousands
+    (["-5", "20"], False), ([], False)])
+def test_which_sign_is_for_the_cents(cells, comma):
+    assert importer.comma_decimals(cells) is comma
+
+
+def test_a_file_with_only_whole_thousands(me):
+    before = wallets.balance(me, me.bank)
+    bring(me, "Tarih;Açıklama;Tutar\n10.03.2026;KİRA;-25.000\n11.03.2026;MAAŞ;45.000\n12.03.2026;ARABA;-1.250.000\n")
+    assert wallets.balance(me, me.bank) == before - 2_500_000 + 4_500_000 - 125_000_000
+    data = importer.table("Date,Description,Amount\n2026-03-10,RENT,\"-25,000\"\n2026-03-11,PAY,\"45,000\"\n")
+    assert [r["amount"] for r in importer.rows_of(data, importer.guess(data), 2)] == [-2_500_000, 4_500_000]
+
+
+def read(text, **corrected):
+    data = importer.table(text)
+    return [(r["day"].isoformat() if r["day"] else None, r["amount"], r["bad"]) for r in importer.rows_of(data, {**importer.guess(data), **corrected}, 2)]
+
+
+@pytest.mark.parametrize("one, two", [
+    ("1 Aralık 2026", "13 Şubat 2026"), ("01-ARA-2026", "13-ŞUB-26"), ("1 Aralık 2026 14:22", "13 Şubat 2026 09:05:10"), ("01/12/2026-14:22:10", "13/02/2026-09:05:10"),
+    ("Dec 1, 2026", "February 13, 2026"), ("1 dicembre 2026", "13 feb 2026"), ("1. Dezember 2026", "13. Februar 2026"), ("1 déc. 2026", "13 févr. 2026"),
+    ("1 de diciembre de 2026", "13 de febrero de 2026")])
+def test_dates_with_month_names_and_times(one, two):
+    file = f"Tarih;Açıklama;Tutar\n{one};MİGROS;-50,00\n{two};MAAŞ;10,00\n"
+    want = [("2026-12-01", -5000, ""), ("2026-02-13", 1000, "")]
+    assert read(file) == want
+    assert read(file, order="dmy") == want  # picking day first by hand works too
+
+
+def test_two_ways_of_writing_dates_in_one_file():
+    assert read("Tarih;Açıklama;Tutar\n1 Aralık 2026;MİGROS;-50,00\n2 Aralık 2026;MAAŞ;10,00\n03/12/2026-14:22:10;KİRA;-20,00\n") == [
+        ("2026-12-01", -5000, ""), ("2026-12-02", 1000, ""), ("2026-12-03", -2000, "")]
+
+
+def test_month_names_dont_get_in_the_way():
+    # numbers are the dates here, the month names are just text
+    assert read("Dönem;1 Aralık 2026;;\nTarih;Açıklama;Tutar;Bakiye\n03.12.2026;1 Aralık 2026;-50,00;5,00\n04.12.2026;2 Aralık 2026;-20,00;5,00\n") == [
+        ("2026-12-03", -5000, ""), ("2026-12-04", -2000, "")]
+    assert read("Tarih;Açıklama;Tutar\n1 Aralık 2026;5 MART 2026 KİRA;-50,00\n31 Şubat 2026;OCAK;-20,00\n") == [("2026-12-01", -5000, ""), (None, -2000, "no date")]
+
+
+@pytest.mark.parametrize("name, out, in_", [("Borç/Alacak", "B", "A"), ("B/A", "(B)", "(A)"), ("İşlem", "Borç", "Alacak"), ("D/C", "D", "C"), ("Type", "DEBIT", "CREDIT"),
+                                            ("Type", "Dr.", "Cr."), ("Soll/Haben", "S", "H"), ("Segno", "Dare", "Avere"), ("+/-", "-", "+")])
+def test_a_column_that_says_in_or_out(name, out, in_):
+    assert read(f"Tarih;Açıklama;Tutar;{name}\n01.12.2026;MİGROS;50,00;{out}\n02.12.2026;MAAŞ;10,00;{in_}\n") == [("2026-12-01", -5000, ""), ("2026-12-02", 1000, "")]
+
+
+def test_a_column_that_only_looks_like_in_or_out():
+    # the amounts have their own minus, so that one counts
+    assert [n for _, n, _ in read("Tarih;Açıklama;Tutar;B/A\n01.12.2026;İADE;50,00;B\n02.12.2026;MAAŞ;-10,00;A\n")] == [5000, -1000]
+    # one letter the whole way down can be anything
+    assert [n for _, n, _ in read("Tarih;Açıklama;Tutar;Şube\n01.12.2026;MİGROS;50,00;B\n02.12.2026;MAAŞ;10,00;B\n")] == [5000, 1000]
+    # but not if the column or the word says what it is
+    assert [n for _, n, _ in read("Tarih;Açıklama;Tutar;Borç/Alacak\n01.12.2026;MİGROS;50,00;B\n")] == [-5000]
+    assert [n for _, n, _ in read("Date;Description;Amount;Type\n2026-12-01;SHOP;50.00;Debit\n")] == [-5000]
+
+
+def test_a_row_without_a_date_still_shows_the_right_sign():
+    assert read("Tarih;Açıklama;Tutar;B/A\n01.12.2026;MAAŞ;10,00;A\n02.12.2026;ŞOK;5,00;B\n?;KİRA;20,00;B\n")[2] == (None, -2000, "no date")
+
+
+def test_in_or_out_picked_by_hand(me):
+    text = "Tarih;Açıklama;Tutar;Yön\n01.03.2026;ŞOK;50,00;B\n02.03.2026;MAAŞ;10,00;A\n03.03.2026;ŞOK;20,00;?\n"
+    id_ = importer.start(me, me.bank, "x.csv", text.encode())
+    _, data, m = importer.draft(me, id_)
+    assert m["way"] is None  # it doesnt know what ? is
+    importer.remap(me, id_, {"date": "0", "name": "1", "amount": "2", "way": "3", "header": "1"})
+    _, data, m = importer.draft(me, id_)
+    assert [(r["amount"], r["bad"]) for r in importer.rows_of(data, m, 2)] == [(-5000, ""), (1000, ""), (2000, "in or out?")]  # better to skip it than guess
+    importer.remap(me, id_, {"date": "0", "name": "1", "out": "2", "way": "3", "header": "1"})
+    assert importer.draft(me, id_)[2]["way"] is None  # with separate columns theres nothing to say
+
+
+@pytest.mark.parametrize("flip, want", [(False, [-5000, 1000]), (True, [-5000, -1000])])
+def test_a_bank_remembered_from_before_there_was_in_or_out(me, conn, flip, want):
+    import json
+    text = "Tarih;Açıklama;Tutar;B/A\n01.03.2026;ŞOK;50,00;B\n02.03.2026;MAAŞ;10,00;A\n"
+    old = {"date": 0, "amount": 2, "out": None, "in": None, "name": 1, "note": None, "header": True, "order": "auto", "flip": flip}
+    conn.execute("INSERT INTO import_profile VALUES (?,?,?)", (me.uid, importer._header(importer.table(text)), json.dumps(old)))
+    _, data, m = importer.draft(me, importer.start(me, me.bank, "x.csv", text.encode()))
+    assert [r["amount"] for r in importer.rows_of(data, m, 2)] == want  # someone who fixed it with the box keeps what they had
+
+
 def bring(me, raw, picked=None, acc=None):
     id_ = importer.start(me, acc or me.bank, "bank.csv", raw if isinstance(raw, bytes) else raw.encode())
     b, data, m = importer.draft(me, id_)
