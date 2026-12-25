@@ -24,19 +24,29 @@ class Refused(Exception):
         self.status, self.text = status, text
 
 
+def key_row(request: Request, conn):
+    """The key this request came with and whose it is (the MCP server asks here too)."""
+    ip = f"api:{client_ip(request)}"
+    if is_rate_limited(ip, 20):
+        raise Refused(429, "too many wrong keys. Try again in a few minutes.")
+    how, _, key = request.headers.get("authorization", "").partition(" ")
+    r = apikeys.user_of(conn, key.strip()) if how.lower() == "bearer" and key else None
+    if not r:
+        note_failure(ip)
+        raise Refused(401, "that key doesn't work.")
+    return r
+
+
+def scope_of(conn, r) -> Scope:
+    return Scope(conn, SimpleNamespace(id=r["user_id"], prefs=json.loads(r["prefs_json"] or "{}")))
+
+
 def _person(right: str):
     def get(request: Request, conn=Depends(get_db)) -> Scope:
-        ip = f"api:{client_ip(request)}"
-        if is_rate_limited(ip, 20):
-            raise Refused(429, "too many wrong keys. Try again in a few minutes.")
-        how, _, key = request.headers.get("authorization", "").partition(" ")
-        r = apikeys.user_of(conn, key.strip()) if how.lower() == "bearer" and key else None
-        if not r:
-            note_failure(ip)
-            raise Refused(401, "that key doesn't work.")
+        r = key_row(request, conn)
         if not r[right]:
             raise Refused(403, f"this key isn't allowed to {'write' if right == 'can_write' else 'read'}.")
-        return Scope(conn, SimpleNamespace(id=r["user_id"], prefs=json.loads(r["prefs_json"] or "{}")))
+        return scope_of(conn, r)
     return get
 
 
@@ -51,6 +61,12 @@ def _tx(me: Scope, t: dict) -> dict:
             "parts": [{"category": s["cat"], "amount": _n(me, s["amount"])} for s in t["splits"]]}
 
 
+def usual_account(me: Scope) -> int | None:
+    last = me.user.prefs.get("last_account")
+    accounts = W.list_accounts(me)
+    return next((a["id"] for a in accounts if a["id"] == last), None) or next((a["id"] for a in accounts if a["is_everyday"]), accounts[0]["id"] if accounts else None)
+
+
 class Line(BaseModel):
     text: str = Field(max_length=300)
 
@@ -60,9 +76,7 @@ def quick(line: Line, me: Scope = Depends(_person("can_write"))):
     """{"text": "3,50 coffee @card #home yesterday"}"""
     v = quickadd.understand(me, line.text)
     if not v.get("account_id"):
-        last = me.user.prefs.get("last_account")
-        accounts = W.list_accounts(me)
-        v["account_id"] = next((a["id"] for a in accounts if a["id"] == last), None) or next((a["id"] for a in accounts if a["is_everyday"]), accounts[0]["id"] if accounts else None)
+        v["account_id"] = usual_account(me)
     with tx(me.conn):
         id_ = T.save(me, v)
         S.claim(me, id_)
@@ -74,6 +88,10 @@ def quick(line: Line, me: Scope = Depends(_person("can_write"))):
 def summary(me: Scope = Depends(_person("can_read"))):
     with tx(me.conn):
         S.sync(me)
+    return numbers(me)
+
+
+def numbers(me: Scope) -> dict:
     s, p = safe.safe_to_spend(me), me.period()
     m = T.month_totals(me, p)
     return {"currency": me.currency, "month": p.key, "safe_to_spend": _n(me, s["amount"]), "per_day": _n(me, s["per_day"]), "until": s["until"].isoformat(),
@@ -92,6 +110,10 @@ def transactions(request: Request, me: Scope = Depends(_person("can_read"))):
 
 @router.get("/accounts")
 def accounts(me: Scope = Depends(_person("can_read"))):
+    return wallets_of(me)
+
+
+def wallets_of(me: Scope) -> dict:
     return {"currency": me.currency, "accounts": [{"name": a["name"], "kind": a["kind"], "balance": _n(me, a["balance"]), "currency": a["currency"]} for a in W.list_accounts(me)]}
 
 

@@ -10,7 +10,7 @@ import pytest
 
 _tmp = os.environ.get("YUKIDAMA_TEST_DIR") or tempfile.mkdtemp(prefix="yukidama-test-")
 os.environ["YUKIDAMA_TEST_DIR"] = _tmp
-os.environ.update(DATA_DIR=_tmp, OWNER_USERNAME="kutup", OWNER_PASSWORD="pw-kutup", SECRET_KEY="test-secret", CONFIG_FILE=str(Path(_tmp) / "none.yml"))
+os.environ.update(DATA_DIR=_tmp, OWNER_USERNAME="kutup", OWNER_PASSWORD="pw-kutup", SECRET_KEY="test-secret", CONFIG_FILE=str(Path(_tmp) / "none.yml"), MCP="true")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi.testclient import TestClient  # noqa: E402
