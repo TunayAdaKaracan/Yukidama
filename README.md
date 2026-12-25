@@ -108,8 +108,8 @@ curl -X POST https://your.site/api/v1/quick -H "Authorization: Bearer yd_…" -H
 ## Connecting an AI (MCP)
 
 An AI app can read your numbers and write things down for you: "can I afford a 300 € phone in 3 parts?", "add 3,50 for coffee". It works with
-local models and online ones, as long as the app takes MCP servers over HTTP. It's off until the owner turns it on in admin → site (or with
-`mcp: true` in `config.yml`).
+local models and online ones, as long as the app takes MCP servers over HTTP. It's off until the owner puts
+`MCP=true` in `.env` and restarts (with Docker: `docker compose up -d`). While it's off nothing of it gets loaded, so it takes no memory.
 
 1. Make a key in settings → API keys. *read my numbers* lets the AI look, *write things down* lets it change things, and it needs both to edit what's already there.
 2. Give the app the address `http://localhost:8000/mcp` (or your own) and the header `Authorization: Bearer yd_…`.

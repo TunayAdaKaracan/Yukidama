@@ -1,21 +1,19 @@
 """The MCP server: who gets in, what a key may do, and that the numbers are the same ones the pages show."""
 import json
+import os
+import subprocess
+import sys
 
 import pytest
 
 from app import apikeys, auth, budgets, categories, goals, safe, schedules, siteconfig, transactions, wallets
-from app.config import get_settings
+from app.config import NOT_EDITABLE, ROOT_DIR, get_settings
 from app.db import tx
 
 from .conftest import account, app_client, new_user, spend, with_bank
 
 READ = {"overview", "accounts", "categories", "transactions", "payments", "budgets", "goals", "forecast", "can_i_afford", "spending_report"}
 WRITE = {"add_category", "add_goal", "add_repeating", "import_transactions", "undo_import", "delete_transactions", "restore_transactions", "delete", "change_transaction", "mark_payment", "set_budget", "put_in_goal"}
-
-
-@pytest.fixture(autouse=True)
-def on(monkeypatch):
-    monkeypatch.setattr(get_settings(), "mcp", True)
 
 
 def send(key, method, params=None, **headers):
@@ -55,14 +53,24 @@ def category(me, name, kind="expense", parent=None):
 
 
 # ---------------------------------------------------------------- the door
-def test_its_off_until_someone_turns_it_on(me, monkeypatch):
+@pytest.mark.parametrize("env, on", [({}, False), ({"MCP": "false"}, False), ({"MCP": "true"}, True)])
+def test_its_not_even_loaded_until_its_on(tmp_path, env, on):
+    """In a fresh Python, because this one has it loaded already"""
+    code = """
+import sys
+from fastapi.testclient import TestClient
+from app.main import app
+with TestClient(app) as c:
+    print(c.get("/healthz").status_code, c.post("/mcp", json={}).status_code, any(m.split(".")[0] in ("mcp", "mcp_types") for m in sys.modules))
+"""
+    clean = {k: v for k, v in os.environ.items() if k.upper() != "MCP"}
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT_DIR, env={**clean, "DATA_DIR": str(tmp_path), **env}, capture_output=True, text=True, timeout=120)
+    assert r.stdout.split() == (["200", "401", "True"] if on else ["200", "404", "False"]), r.stderr
+
+
+def test_the_admin_page_cant_switch_it():
     assert type(get_settings()).model_fields["mcp"].default is False
-    assert "mcp" in siteconfig.FIELDS  # the owner can do it on the admin page
-    k = key_of(me)
-    monkeypatch.setattr(get_settings(), "mcp", False)
-    assert send(k, "tools/list").status_code == 404
-    monkeypatch.setattr(get_settings(), "mcp", True)
-    assert send(k, "tools/list").status_code == 200  # no restart needed
+    assert "mcp" not in siteconfig.FIELDS and "mcp" in NOT_EDITABLE  # it's decided when the site starts
 
 
 def test_only_a_working_key_gets_in(me, conn):

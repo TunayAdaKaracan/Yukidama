@@ -586,7 +586,7 @@ class Server(MCPServer):
 
 @asynccontextmanager
 async def running(app):
-    """Runs next to the site. It's always there but the door below stays closed until the setting is on."""
+    """Runs next to the site. main.py only loads this file when MCP=true, the library is big."""
     server = Server("Yukidama", instructions=HOW, log_level="ERROR")
     for fn, _, hints in TOOLS:
         server.add_tool(fn, annotations=hints, structured_output=False)
@@ -627,8 +627,6 @@ class Door:
             if message["type"] == "http.response.start":
                 message = {**message, "headers": [*message.get("headers", []), *((k.lower().encode(), v.encode("latin-1")) for k, v in extra.items())]}
             await send(message)
-        if not get_settings().mcp:
-            return await JSONResponse({"ok": False, "error": "AI apps can't connect here. The owner can turn it on in admin → site."}, 404)(scope, receive, send)
         if not _welcome(origin, request):
             return await JSONResponse({"ok": False, "error": "not from that website."}, 403)(scope, receive, send)
         if request.method == "OPTIONS":  # a browser asking if it may

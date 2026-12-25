@@ -47,8 +47,8 @@ def load_yaml_config(path: Path) -> dict[str, Any]:
     return out
 
 
-# never editable on the admin page: how the server binds, where data lives, and secrets
-NOT_EDITABLE = {"host", "port", "trusted_proxies", "data_dir", "secret_key", "owner_username", "owner_password"}
+# never editable on the admin page: how the server binds, where data lives, secrets, and what gets loaded at the start
+NOT_EDITABLE = {"host", "port", "trusted_proxies", "data_dir", "secret_key", "owner_username", "owner_password", "mcp"}
 DB_PREFIX = "cfg."
 
 
@@ -145,7 +145,7 @@ class Settings(BaseSettings):
     # where this copy's source code is: the footer links to it. Running a changed copy? Point it at your own repository.
     repository: str = "https://github.com/TunayAdaKaracan/yukidama"
 
-    mcp: bool = False  # let AI apps connect at /mcp, with an API key
+    mcp: bool = False  # MCP=true in .env: let AI apps connect at /mcp, with an API key. Needs a restart
 
     # --- defaults for new people
     default_currency: str = "EUR"
